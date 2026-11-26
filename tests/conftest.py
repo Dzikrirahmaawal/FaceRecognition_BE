@@ -30,6 +30,16 @@ from app.models import Base, User, UserRole  # noqa: E402
 def reset_database():
     Base.metadata.drop_all(bind=engine)
     Base.metadata.create_all(bind=engine)
+    # Mirror production rule from migrations 0003/0004 for SQLite tests:
+    # one CHECK_IN per visitor/event/Jakarta day; CHECK_OUT allowed.
+    with engine.begin() as conn:
+        conn.exec_driver_sql("DROP INDEX IF EXISTS uq_attendance_logs_visitor_event_day")
+        conn.exec_driver_sql(
+            "CREATE UNIQUE INDEX uq_attendance_logs_visitor_event_day "
+            "ON attendance_logs "
+            "(visitor_id, event_id, strftime('%Y-%m-%d', event_timestamp, '+7 hours')) "
+            "WHERE event_id IS NOT NULL AND event_type = 'CHECK_IN' AND is_correction = 0"
+        )
     yield
 
 

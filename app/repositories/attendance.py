@@ -107,21 +107,37 @@ def get_open_check_ins(
     )
     if event_id is not None:
         stmt = stmt.where(AttendanceLog.event_id == event_id)
-    check_ins = list(db.scalars(stmt.order_by(AttendanceLog.event_timestamp.asc())).all())
+    check_ins = db.scalars(stmt.order_by(AttendanceLog.event_timestamp.asc())).all()
     open_check_ins: list[AttendanceLog] = []
     for check_in in check_ins:
-        has_check_out = db.scalars(
-            select(AttendanceLog).where(
-                AttendanceLog.visitor_id == visitor_id,
-                AttendanceLog.event_type == AttendanceEventType.CHECK_OUT,
-                AttendanceLog.is_correction == false(),
-                AttendanceLog.event_timestamp >= start,
-                AttendanceLog.event_timestamp < end,
-                (AttendanceLog.event_id == check_in.event_id)
-                | (AttendanceLog.event_id.is_(None) & check_in.event_id.is_(None)),
-            )
-        ).first()
-        if has_check_out is None:
+        # Check if a CHECK-out exists for this visitor in the date range
+        # that matches this check-in's event_id (or both are None)
+        if check_in.event_id is not None:
+            # Match by event_id
+            existing = db.scalars(
+                select(AttendanceLog).where(
+                    AttendanceLog.visitor_id == visitor_id,
+                    AttendanceLog.event_type == AttendanceEventType.CHECK_OUT,
+                    AttendanceLog.is_correction == false(),
+                    AttendanceLog.event_timestamp >= start,
+                    AttendanceLog.event_timestamp < end,
+                    AttendanceLog.event_id == check_in.event_id,
+                )
+            ).first()
+        else:
+            # Match by both having NULL event_id
+            existing = db.scalars(
+                select(AttendanceLog).where(
+                    AttendanceLog.visitor_id == visitor_id,
+                    AttendanceLog.event_type == AttendanceEventType.CHECK_OUT,
+                    AttendanceLog.is_correction == false(),
+                    AttendanceLog.event_timestamp >= start,
+                    AttendanceLog.event_timestamp < end,
+                    AttendanceLog.event_id.is_(None),
+                )
+            ).first()
+        
+        if existing is None:
             open_check_ins.append(check_in)
     return open_check_ins
 

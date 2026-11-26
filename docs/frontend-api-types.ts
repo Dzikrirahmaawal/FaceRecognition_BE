@@ -360,6 +360,7 @@ export interface VisitorCreate {
   company_name?: string | null;
   phone_number?: string | null;
   email?: string | null;
+  job_title?: string | null;
 }
 
 export interface VisitorUpdate {
@@ -368,6 +369,7 @@ export interface VisitorUpdate {
   company_name?: string | null;
   phone_number?: string | null;
   email?: string | null;
+  job_title?: string | null;
   is_active?: boolean | null;
 }
 
@@ -386,6 +388,7 @@ export interface VisitorOut {
   company_name: string | null;
   phone_number: string | null;
   email: string | null;
+  job_title: string | null;
   is_active: boolean;
   has_active_face_profile: boolean;
   created_at: string;
@@ -628,8 +631,11 @@ export interface AttendanceCorrectionRequest {
 export interface FaceEnrollFormMeta {
   visitor_id?: string | null;
   full_name?: string | null;
+  nik?: string | null;
   identity_number?: string | null;
   company_name?: string | null;
+  institution?: string | null;
+  job_title?: string | null;
   phone_number?: string | null;
   email?: string | null;
   consent_granted?: boolean;

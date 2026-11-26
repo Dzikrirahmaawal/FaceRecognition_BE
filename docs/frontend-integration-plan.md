@@ -5,13 +5,13 @@ Scope: what a Vue.js (or any SPA) frontend can consume today, in what order,
 and what is missing. No backend or database changes are proposed here.
 
 Regenerated on 2026-11-11 from the current backend source and live OpenAPI
-(47 operations / 37 paths). Migration chain: base → 0001_initial_schema → 0002_user_biometric_profiles → 0003_events_and_event_attendance. Supersedes earlier revisions.
+(58 operations / 43 paths). Migration chain: base → 0001_initial_schema → 0002_user_biometric_profiles → 0003_events_and_event_attendance. Supersedes earlier revisions.
 
 ## Readiness summary
 
 - Backend is live and healthy: `/health` 200, `/ready` 200 (SQL Server + mock
   face + mock liveness in the current development configuration).
-- OpenAPI 3.1.0 exposes **47 operations across 37 paths**.
+- OpenAPI 3.1.0 exposes **58 operations across 43 paths**.
 - All staff data endpoints require a JWT bearer access token.
 - Kiosk flows require an `X-Kiosk-Token` obtained once at kiosk creation.
 - Protected calls return `401 UNAUTHORIZED` without credentials. This task did
@@ -338,7 +338,7 @@ These are not present in the backend today. Do not build UI that assumes them.
 
 ## Verified vs unverified in this task
 
-- Verified live: `/health`, `/ready`, `/openapi.json` (47 operations / 37
+- Verified live: `/health`, `/ready`, `/openapi.json` (58 operations / 43
   paths), `/docs`, CORS preflight, 401/404/422 envelopes.
 - Verified from source and tests: all endpoint contracts, RBAC, error codes,
   reporting behavior, and the SQL Server `visitor_report` fix.

@@ -4,7 +4,7 @@ import uuid
 from datetime import datetime
 from typing import TYPE_CHECKING
 
-from sqlalchemy import Boolean, DateTime, ForeignKey, Index, Numeric, Unicode, text
+from sqlalchemy import Boolean, Date, DateTime, ForeignKey, Index, Numeric, Unicode, text
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.core.types import GUID, EnumString, utcnow
@@ -37,6 +37,12 @@ class AttendanceLog(Base):
             mssql_where=text("event_unique_key IS NOT NULL"),
             sqlite_where=text("event_unique_key IS NOT NULL"),
         ),
+        # One visitor may not have duplicate CHECK_IN for same event on same
+        # Jakarta local day. CHECK_OUT rows are allowed. Corrections excluded.
+        # Enforced in DB by migration 0003/0004 (MSSQL computed column + filtered
+        # index; SQLite expression partial index). Not declared here because the
+        # MSSQL persisted computed column and SQLite expression index differ;
+        # conftest creates the SQLite expression index after create_all.
     )
 
     id: Mapped[uuid.UUID] = mapped_column(GUID(), primary_key=True, default=uuid.uuid4)
@@ -66,7 +72,8 @@ class AttendanceLog(Base):
     recorded_by_user_id: Mapped[uuid.UUID | None] = mapped_column(
         GUID(), ForeignKey("users.id", ondelete="SET NULL"), nullable=True
     )
-    event_unique_key: Mapped[str | None] = mapped_column(Unicode(80), nullable=True)
+    # Max format: "{visit_uuid}:{event_uuid}:CHECK_IN" = 36+1+36+1+8 = 82 chars.
+    event_unique_key: Mapped[str | None] = mapped_column(Unicode(128), nullable=True)
 
     visit: Mapped["Visit"] = relationship(back_populates="attendance_logs", lazy="joined")
     visitor: Mapped["Visitor"] = relationship(back_populates="attendance_logs", lazy="joined")

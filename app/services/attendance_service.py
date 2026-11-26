@@ -7,7 +7,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.core.exceptions import AppError, ConflictError, NotFoundError, ValidationAppError
-from app.core.types import utcnow
+from app.core.types import ensure_utc, utcnow
 from app.models.attendance import AttendanceLog
 from app.models.enums import AttendanceEventType, AttendanceMethod, VisitStatus
 from app.models.visit import Visit
@@ -93,7 +93,9 @@ def _validate_event_for_checkin(db: Session, event_id: uuid.UUID):
         raise ConflictError("Event is not available for check-in", error_code="EVENT_NOT_AVAILABLE")
     today = report_service.local_today()
     start, end = report_service.day_bounds(today)
-    if not (event.starts_at < end and event.ends_at > start):
+    starts_at = ensure_utc(event.starts_at)
+    ends_at = ensure_utc(event.ends_at)
+    if starts_at is None or ends_at is None or not (starts_at < end and ends_at > start):
         raise ConflictError("Event is not scheduled for today", error_code="EVENT_NOT_AVAILABLE")
     return event
 
@@ -269,7 +271,7 @@ def check_in(
             if data.event_id is not None
             else f"{visit.id}:CHECK_IN"
         ),
-        recorded_by_user_id=actor.user_id,
+        recorded_by_user_id=getattr(actor, "user_id", getattr(actor, "id", None)),
         event_id=data.event_id,
     )
     attendance_repo.add(db, log)
@@ -291,7 +293,7 @@ def check_in(
         entity_type="visit",
         entity_id=visit.id,
         description=f"Visitor {visitor.visitor_code} checked in via {data.method.value}",
-        user_id=actor.user_id,
+        user_id=getattr(actor, "user_id", getattr(actor, "id", None)),
         ip_address=ip_address,
     )
     response = _response(message="Visitor checked in successfully", visit=visit, log=log)
@@ -303,7 +305,7 @@ def check_in(
             payload=payload,
             status_code=201,
             body=response,
-            user_id=actor.user_id,
+            user_id=getattr(actor, "user_id", getattr(actor, "id", None)),
         )
     try:
         db.commit()
@@ -381,7 +383,7 @@ def check_out(
         kiosk_id=effective_kiosk_id,
         confidence_score=data.confidence_score,
         event_unique_key=f"{visit.id}:CHECK_OUT",
-        recorded_by_user_id=actor.user_id,
+        recorded_by_user_id=getattr(actor, "user_id", getattr(actor, "id", None)),
     )
     attendance_repo.add(db, log)
     try:
@@ -402,7 +404,7 @@ def check_out(
         entity_type="visit",
         entity_id=visit.id,
         description=f"Visitor {visitor.visitor_code} checked out via {data.method.value}",
-        user_id=actor.user_id,
+        user_id=getattr(actor, "user_id", getattr(actor, "id", None)),
         ip_address=ip_address,
     )
     response = _response(message="Visitor checked out successfully", visit=visit, log=log)
@@ -414,7 +416,7 @@ def check_out(
             payload=payload,
             status_code=200,
             body=response,
-            user_id=actor.user_id,
+            user_id=getattr(actor, "user_id", getattr(actor, "id", None)),
         )
     try:
         db.commit()
@@ -496,7 +498,7 @@ def correct_attendance(
         is_correction=True,
         correction_of_id=original.id,
         correction_reason=reason[:255],
-        recorded_by_user_id=actor.user_id,
+        recorded_by_user_id=getattr(actor, "user_id", getattr(actor, "id", None)),
     )
     attendance_repo.add(db, correction)
     visit = visits_repo.get(db, original.visit_id, for_update=True)
@@ -511,7 +513,7 @@ def correct_attendance(
         entity_type="attendance_log",
         entity_id=original.id,
         description=f"Correction appended. Reason: {reason}"[:1000],
-        user_id=actor.user_id,
+        user_id=getattr(actor, "user_id", getattr(actor, "id", None)),
         ip_address=ip_address,
     )
     db.commit()
@@ -545,7 +547,7 @@ def staff_check_out_by_visitor(
             event_timestamp=now,
             kiosk_id=None,
             event_unique_key=f"{check_in.id}:CHECK_OUT",
-            recorded_by_user_id=actor.user_id,
+            recorded_by_user_id=getattr(actor, "user_id", getattr(actor, "id", None)),
             event_id=check_in.event_id,
         )
         attendance_repo.add(db, log)
@@ -579,7 +581,7 @@ def staff_check_out_by_visitor(
         entity_id=visitor.id,
         description=f"Staff check-out for visitor {visitor.visitor_code}: {len(closed)} attendance(s) closed"
         + (f" event={event_id}" if event_id is not None else ""),
-        user_id=actor.user_id,
+        user_id=getattr(actor, "user_id", getattr(actor, "id", None)),
         ip_address=ip_address,
     )
     if not closed:
