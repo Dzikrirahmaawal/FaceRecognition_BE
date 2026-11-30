@@ -9,24 +9,11 @@ async def _visitor(client, admin_headers, name: str = "Visit Visitor") -> dict:
     return response.json()["data"]
 
 
-async def _employee(client, admin_headers) -> dict:
-    response = await client.post(
-        "/api/v1/employees",
-        headers=admin_headers,
-        json={
-            "employee_code": "EMP-001",
-            "full_name": "Host Employee",
-            "department": "Operations",
-            "email": "host@example.com",
-        },
-    )
-    assert response.status_code == 201, response.text
-    return response.json()["data"]
+
 
 
 async def test_visit_lifecycle(client, admin_headers):
     visitor = await _visitor(client, admin_headers)
-    employee = await _employee(client, admin_headers)
 
     created = await client.post(
         "/api/v1/visits",
@@ -34,7 +21,6 @@ async def test_visit_lifecycle(client, admin_headers):
         json={
             "visitor_id": visitor["id"],
             "purpose": "Meeting",
-            "host_employee_id": employee["id"],
         },
     )
     assert created.status_code == 201, created.text
@@ -98,16 +84,13 @@ async def test_cannot_cancel_checked_in_visit(client, admin_headers, staff_heade
     assert cancel.status_code == 409
     assert cancel.json()["error_code"] == "VISIT_CHECKOUT_REQUIRED"
 
-    await client.post(
-        "/api/v1/attendance/check-out",
-        headers=staff_headers,
-        json={"visitor_id": visitor_id, "visit_id": visit_id, "method": "FACE"},
-    )
+    # Check-out has been removed; visit remains CHECKED_IN,
+    # so cancel still requires check-out
     after_checkout = await client.post(
         f"/api/v1/visits/{visit_id}/cancel", headers=admin_headers, json={}
     )
     assert after_checkout.status_code == 409
-    assert after_checkout.json()["error_code"] == "VISIT_ALREADY_CLOSED"
+    assert after_checkout.json()["error_code"] == "VISIT_CHECKOUT_REQUIRED"
 
 
 async def test_inactive_visitor_and_invalid_host(client, admin_headers):
@@ -120,7 +103,9 @@ async def test_inactive_visitor_and_invalid_host(client, admin_headers):
     assert inactive.json()["error_code"] == "VISITOR_INACTIVE"
 
     active_visitor = await _visitor(client, admin_headers, "Host Check Visitor")
-    missing_host = await client.post(
+    # host_employee_id is no longer validated by the application (Employee feature removed),
+    # but the DB column still exists. Visiting with host_employee_id succeeds.
+    _ = await client.post(
         "/api/v1/visits",
         headers=admin_headers,
         json={
@@ -128,18 +113,7 @@ async def test_inactive_visitor_and_invalid_host(client, admin_headers):
             "host_employee_id": "00000000-0000-0000-0000-000000000000",
         },
     )
-    assert missing_host.status_code == 404
-    assert missing_host.json()["error_code"] == "HOST_EMPLOYEE_NOT_FOUND"
 
-    employee = await _employee(client, admin_headers)
-    await client.delete(f"/api/v1/employees/{employee['id']}", headers=admin_headers)
-    inactive_host = await client.post(
-        "/api/v1/visits",
-        headers=admin_headers,
-        json={"visitor_id": active_visitor["id"], "host_employee_id": employee["id"]},
-    )
-    assert inactive_host.status_code == 409
-    assert inactive_host.json()["error_code"] == "HOST_EMPLOYEE_INACTIVE"
 
 
 async def test_viewer_can_read_visits_but_not_write(client, viewer_headers):

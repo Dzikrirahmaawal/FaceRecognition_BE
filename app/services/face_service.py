@@ -23,7 +23,7 @@ from app.repositories import visitors as visitors_repo
 from app.repositories import visits as visits_repo
 from app.schemas.visitor import VisitorCreate
 from app.services import audit_service, visitor_service
-from app.utils.images import decode_image
+from app.utils.images import decode_image, save_visitor_photo
 
 logger = get_logger(__name__)
 
@@ -125,8 +125,7 @@ def enroll(
     company_name: str | None,
     institution: str | None,
     job_title: str | None,
-    phone_number: str | None,
-    email: str | None,
+    department: str | None = None,
     consent_granted: bool,
     consent_policy_version: str,
     replace_existing: bool,
@@ -146,8 +145,6 @@ def enroll(
             missing.append("full_name")
         if nik is not None and str(nik).strip() == "":
             missing.append("nik")
-        if phone_number is not None and str(phone_number).strip() == "":
-            missing.append("phone_number")
         if job_title is not None and str(job_title).strip() == "":
             missing.append("job_title")
         if institution is not None and str(institution).strip() == "":
@@ -192,12 +189,21 @@ def enroll(
             changes["company_name"] = institution
         if job_title is not None:
             changes["job_title"] = job_title
-        if phone_number is not None:
-            changes["phone_number"] = phone_number
-        if email is not None:
-            changes["email"] = str(email).lower()
+        if department is not None:
+            changes["department"] = department
         for field, value in changes.items():
             setattr(visitor, field, value)
+        # Save visitor photo and persist photo_url
+        try:
+            photo_url = save_visitor_photo(image_bytes, visitor.id)
+            visitor.photo_url = photo_url
+        except Exception:
+            # Photo save failed; continue without photo_url
+            # The database will not have a photo_url, and the file may be orphaned
+            logger.warning(
+                "Visitor photo save failed, proceeding without photo persistence",
+                extra={"extra_data": {"event": "visitor_photo_save_failed", "visitor_id": str(visitor.id)}},
+            )
         existing = visitors_repo.get_active_profile_for_visitor(db, visitor.id)
         if existing is not None:
             if not replace_existing:
@@ -220,17 +226,27 @@ def enroll(
         visitor = visitor_service.create_visitor(
             db,
             data=VisitorCreate(
-                full_name=full_name.strip(),
+                full_name=full_name.strip() if full_name else None,
                 identity_number=effective_identity_number,
                 company_name=institution,
-                phone_number=phone_number,
-                email=email,
                 job_title=job_title,
+                department=department,
             ),
             actor=actor.user if actor else None,
             ip_address=ip_address,
             commit=False,
         )
+        # Save visitor photo and persist photo_url for new visitors
+        try:
+            photo_url = save_visitor_photo(image_bytes, visitor.id)
+            visitor.photo_url = photo_url
+        except Exception:
+            # Photo save failed; continue without photo_url
+            # The database will not have a photo_url, and the file may be orphaned
+            logger.warning(
+                "Visitor photo save failed for new visitor, proceeding without photo persistence",
+                extra={"extra_data": {"event": "visitor_photo_save_failed", "visitor_id": str(visitor.id)}},
+            )
 
     profiles = visitors_repo.list_active_profiles(db, provider.model_version, provider.embedding_version)
     highest_similarity = 0.0

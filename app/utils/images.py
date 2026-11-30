@@ -1,5 +1,8 @@
 from __future__ import annotations
 
+import os
+import uuid
+
 import cv2
 import numpy as np
 
@@ -56,3 +59,54 @@ def decode_image(raw: bytes, declared_content_type: str | None = None) -> np.nda
     if width < 40 or height < 40:
         raise ValidationAppError("Image is too small", error_code="IMAGE_TOO_SMALL")
     return image
+
+
+def save_visitor_photo(
+    image_bytes: bytes,
+    visitor_id: uuid.UUID,
+    output_dir: str = "static/photos",
+) -> str:
+    """Process and save a visitor photo.
+
+    - Resizes the longer side to max 320 pixels while preserving aspect ratio
+    - Outputs as JPEG with quality ~80
+    - Saves with a UUID-based filename to avoid collisions
+    - Returns the relative photo_url path (e.g., "/static/photos/{uuid}.jpg")
+
+    Raises ValidationAppError if the image cannot be processed.
+    """
+
+    # Decode and validate the image
+    image = decode_image(image_bytes)
+
+    # Resize: constrain longer side to max 320 pixels
+    height, width = image.shape[:2]
+    max_dim = 320
+    if width > height:
+        new_width = max_dim
+        new_height = int(height * (max_dim / width))
+    else:
+        new_height = max_dim
+        new_width = int(width * (max_dim / height))
+
+    # Make sure dimensions are at least 40x40
+    new_width = max(new_width, 40)
+    new_height = max(new_height, 40)
+
+    image = cv2.resize(image, (new_width, new_height))
+
+    # Ensure output directory exists
+    os.makedirs(output_dir, exist_ok=True)
+
+    # Generate UUID-based filename
+    filename = f"{uuid.uuid4()}.jpg"
+    filepath = os.path.join(output_dir, filename)
+
+    # Save as JPEG with quality ~80
+    success = cv2.imwrite(filepath, image, [int(cv2.IMWRITE_JPEG_QUALITY), 80])
+    if not success:
+        raise ValidationAppError("Failed to write image file", error_code="IMAGE_WRITE_FAILED")
+
+    # Return relative URL path
+    relative_path = f"/{output_dir}/{filename}"
+    return relative_path

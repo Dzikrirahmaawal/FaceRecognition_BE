@@ -149,7 +149,6 @@ def test_multiple_closed_visits_are_allowed(sql_engine):
                     visitor_id=visitor.id,
                     visit_status=VisitStatus.CHECKED_OUT,
                     check_in_at=utcnow(),
-                    check_out_at=utcnow(),
                     active_visit_key=None,
                 )
             )
@@ -286,7 +285,6 @@ def test_visitor_report_group_by_compatible_with_sqlserver(sql_engine):
                     visitor_id=with_visits_id,
                     visit_status=VisitStatus.CHECKED_OUT,
                     check_in_at=older,
-                    check_out_at=older,
                     active_visit_key=None,
                     created_at=older,
                     updated_at=older,
@@ -295,7 +293,6 @@ def test_visitor_report_group_by_compatible_with_sqlserver(sql_engine):
                     visitor_id=with_visits_id,
                     visit_status=VisitStatus.CHECKED_OUT,
                     check_in_at=newer,
-                    check_out_at=newer,
                     active_visit_key=None,
                     created_at=newer,
                     updated_at=newer,
@@ -319,3 +316,85 @@ def test_visitor_report_group_by_compatible_with_sqlserver(sql_engine):
     without_item = items[str(without_visits_id)]
     assert without_item["visit_count"] == 0
     assert without_item["last_visit_at"] is None
+
+
+def test_event_unique_key_length_and_event_day_check_out_allowed(sql_engine):
+    """Regression: event_unique_key fits event CHECK_IN keys; CHECK_OUT not blocked."""
+    from datetime import timedelta
+    from app.models.event import Event
+
+    with Session(sql_engine) as session:
+        visitor = _new_visitor(session, "Event Day Regression")
+        now = utcnow()
+        event = Event(
+            name="SQL Regression Event",
+            starts_at=now - timedelta(hours=1),
+            ends_at=now + timedelta(hours=2),
+            is_active=True,
+        )
+        session.add(event)
+        session.commit()
+        session.refresh(event)
+
+        visit = Visit(
+            visitor_id=visitor.id,
+            visit_status=VisitStatus.CHECKED_IN,
+            check_in_at=now,
+            active_visit_key=visitor.id,
+        )
+        session.add(visit)
+        session.commit()
+        session.refresh(visit)
+
+        check_in_key = f"{visit.id}:{event.id}:CHECK_IN"
+        assert len(check_in_key) == 82
+        check_in = AttendanceLog(
+            visit_id=visit.id,
+            visitor_id=visitor.id,
+            event_id=event.id,
+            event_type=AttendanceEventType.CHECK_IN,
+            event_timestamp=now,
+            event_unique_key=check_in_key,
+        )
+        session.add(check_in)
+        session.commit()
+        session.refresh(check_in)
+
+        # Duplicate CHECK_IN for same visitor/event/day must be rejected.
+        dup_visit = Visit(
+            visitor_id=visitor.id,
+            visit_status=VisitStatus.CHECKED_OUT,
+            check_in_at=now,
+
+            active_visit_key=None,
+        )
+        session.add(dup_visit)
+        session.commit()
+        session.refresh(dup_visit)
+        session.add(
+            AttendanceLog(
+                visit_id=dup_visit.id,
+                visitor_id=visitor.id,
+                event_id=event.id,
+                event_type=AttendanceEventType.CHECK_IN,
+                event_timestamp=now + timedelta(minutes=5),
+                event_unique_key=f"{dup_visit.id}:{event.id}:CHECK_IN",
+            )
+        )
+        with pytest.raises(IntegrityError):
+            session.commit()
+        session.rollback()
+
+        # CHECK_OUT for same visitor/event/day must succeed (Bug 2 regression).
+        check_out = AttendanceLog(
+            visit_id=visit.id,
+            visitor_id=visitor.id,
+            event_id=event.id,
+            event_type=AttendanceEventType.CHECK_OUT,
+            event_timestamp=now + timedelta(minutes=10),
+            event_unique_key=f"{check_in.id}:CHECK_OUT",
+        )
+        session.add(check_out)
+        session.commit()
+        session.refresh(check_out)
+        assert check_out.id is not None

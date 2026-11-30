@@ -96,7 +96,6 @@ class EventGuestRow(BaseModel):
     institution: str | None = None
     phone_number: str | None = None
     check_in_at: datetime | None = None
-    check_out_at: datetime | None = None
 
 
 class EventGuestsOut(BaseModel):

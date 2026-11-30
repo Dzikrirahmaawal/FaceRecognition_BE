@@ -40,8 +40,6 @@ def list_visitors(
                 Visitor.full_name.ilike(like),
                 Visitor.visitor_code.ilike(like),
                 Visitor.company_name.ilike(like),
-                Visitor.phone_number.ilike(like),
-                Visitor.email.ilike(like),
             )
         )
     if is_active is not None:

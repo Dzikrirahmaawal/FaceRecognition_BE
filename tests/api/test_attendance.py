@@ -13,7 +13,7 @@ async def _manual_visitor(client, admin_headers) -> dict:
     return response.json()["data"]
 
 
-async def test_check_in_check_out_and_duplicates(client, staff_headers):
+async def test_check_in_and_duplicates(client, staff_headers):
     enrolled = await enroll_visitor(client, staff_headers, seed=21)
     visitor_id = enrolled["visitor"]["id"]
 
@@ -35,23 +35,6 @@ async def test_check_in_check_out_and_duplicates(client, staff_headers):
     assert duplicate_in.status_code == 409
     assert duplicate_in.json()["error_code"] == "ALREADY_CHECKED_IN"
 
-    check_out = await client.post(
-        "/api/v1/attendance/check-out",
-        headers=staff_headers,
-        json={"visitor_id": visitor_id, "method": "FACE"},
-    )
-    assert check_out.status_code == 200, check_out.text
-    assert check_out.json()["data"]["event_type"] == "CHECK_OUT"
-    assert check_out.json()["data"]["visit_status"] == "CHECKED_OUT"
-
-    duplicate_out = await client.post(
-        "/api/v1/attendance/check-out",
-        headers=staff_headers,
-        json={"visitor_id": visitor_id, "method": "FACE"},
-    )
-    assert duplicate_out.status_code == 409
-    assert duplicate_out.json()["error_code"] == "NO_ACTIVE_VISIT"
-
 
 async def test_manual_non_biometric_fallback(client, admin_headers, staff_headers):
     visitor = await _manual_visitor(client, admin_headers)
@@ -61,26 +44,12 @@ async def test_manual_non_biometric_fallback(client, admin_headers, staff_header
         json={"visitor_id": visitor["id"], "method": "MANUAL"},
     )
     assert response.status_code == 201
-    checkout = await client.post(
-        "/api/v1/attendance/check-out",
-        headers=staff_headers,
-        json={"visitor_id": visitor["id"], "method": "MANUAL"},
-    )
-    assert checkout.status_code == 200
 
 
-async def test_check_in_without_active_visit_for_checkout(client, staff_headers, admin_headers):
-    visitor = await _manual_visitor(client, admin_headers)
-    response = await client.post(
-        "/api/v1/attendance/check-out",
-        headers=staff_headers,
-        json={"visitor_id": visitor["id"], "method": "MANUAL"},
-    )
-    assert response.status_code == 409
-    assert response.json()["error_code"] == "NO_ACTIVE_VISIT"
 
 
-async def test_idempotent_check_in_and_check_out(client, staff_headers):
+
+async def test_idempotent_check_in(client, staff_headers):
     enrolled = await enroll_visitor(client, staff_headers, seed=33)
     visitor_id = enrolled["visitor"]["id"]
     headers = {**staff_headers, "Idempotency-Key": "checkin-key-001"}
@@ -91,13 +60,6 @@ async def test_idempotent_check_in_and_check_out(client, staff_headers):
     assert first.status_code == 201
     assert second.status_code == 201
     assert first.json()["data"]["attendance_id"] == second.json()["data"]["attendance_id"]
-
-    checkout_headers = {**staff_headers, "Idempotency-Key": "checkout-key-001"}
-    out_first = await client.post("/api/v1/attendance/check-out", headers=checkout_headers, json=body)
-    out_second = await client.post("/api/v1/attendance/check-out", headers=checkout_headers, json=body)
-    assert out_first.status_code == 200
-    assert out_second.status_code == 200
-    assert out_first.json()["data"]["attendance_id"] == out_second.json()["data"]["attendance_id"]
 
     conflict = await client.post(
         "/api/v1/attendance/check-in",
@@ -179,6 +141,9 @@ async def test_unknown_visitor_and_unauthorized_kiosk(client, admin_headers):
     assert unauthorized.status_code == 401
 
 
+
+
+
 async def test_attendance_correction_is_append_only(client, staff_headers, admin_headers):
     enrolled = await enroll_visitor(client, staff_headers, seed=71)
     visitor_id = enrolled["visitor"]["id"]
@@ -203,3 +168,19 @@ async def test_attendance_correction_is_append_only(client, staff_headers, admin
 
     listed = await client.get(f"/api/v1/attendance?visitor_id={visitor_id}", headers=admin_headers)
     assert listed.json()["meta"]["total"] == 2
+
+
+async def _create_event(client, admin_headers, *, name="Event A", starts_at="2026-11-25T01:00:00Z", ends_at="2026-11-25T10:00:00Z"):
+    response = await client.post(
+        "/api/v1/events",
+        headers=admin_headers,
+        json={
+            "name": name,
+            "description": "Test event",
+            "location": "Lobby",
+            "starts_at": starts_at,
+            "ends_at": ends_at,
+        },
+    )
+    assert response.status_code == 201, response.text
+    return response.json()["data"]

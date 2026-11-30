@@ -5,13 +5,13 @@ Scope: what a Vue.js (or any SPA) frontend can consume today, in what order,
 and what is missing. No backend or database changes are proposed here.
 
 Regenerated on 2026-11-11 from the current backend source and live OpenAPI
-(47 operations / 37 paths). Migration chain: base → 0001_initial_schema → 0002_user_biometric_profiles → 0003_events_and_event_attendance. Supersedes earlier revisions.
+(58 operations / 43 paths). Migration chain: base → 0001_initial_schema → 0002_user_biometric_profiles → 0003_events_and_event_attendance. Supersedes earlier revisions.
 
 ## Readiness summary
 
 - Backend is live and healthy: `/health` 200, `/ready` 200 (SQL Server + mock
   face + mock liveness in the current development configuration).
-- OpenAPI 3.1.0 exposes **47 operations across 37 paths**.
+- OpenAPI 3.1.0 exposes **58 operations across 43 paths**.
 - All staff data endpoints require a JWT bearer access token.
 - Kiosk flows require an `X-Kiosk-Token` obtained once at kiosk creation.
 - Protected calls return `401 UNAUTHORIZED` without credentials. This task did
@@ -55,7 +55,7 @@ apply a strict CSP on the frontend host. Note the backend already sends
 | Recent attendance | `GET /api/v1/attendance?date_from=&date_to=` | Staff JWT, `attendance:read` |
 
 `reports/dashboard` already returns `visitors_currently_inside`,
-`today_check_ins`, `today_check_outs`, `pending_visits`, and `active_kiosks`, so
+`today_check_ins`, `pending_visits`, and `active_kiosks`, so
 the dashboard can be built from one call plus optional drill-downs. Counts use
 the `Asia/Jakarta` business day and exclude correction rows.
 
@@ -72,7 +72,9 @@ the `Asia/Jakarta` business day and exclude correction rows.
 | Consent history | `GET /api/v1/visitors/{visitor_id}/consents` | `privacy:manage` |
 | Withdraw biometric consent | `POST /api/v1/visitors/{visitor_id}/biometric/withdraw` | `privacy:manage` |
 | Erase biometric data | `DELETE /api/v1/visitors/{visitor_id}/biometric` | `privacy:manage` |
-| Host lookup for visit form | `GET /api/v1/employees?is_active=true` | `employee:read` |
+| **Visitor department (Bagian)** | `department` field in `VisitorOut` | `visitor:read` |
+| Visitor photo upload and retrieval | `photo_url` in `VisitorOut` / `POST /face/enroll` | `visitor:read` / `face:enroll` |
+
 | Create visit from visitor | `POST /api/v1/visits` | `visit:write` |
 
 Recommended UX: the visitor detail page combines `VisitorOut`, consents, and
@@ -94,23 +96,20 @@ Visit state machine (current implementation):
 
 - `WAITING -> CHECKED_IN -> CHECKED_OUT`.
 - Only `WAITING` visits can be cancelled to `CANCELLED`.
-- Cancelling a `CHECKED_IN` visit returns `409 VISIT_CHECKOUT_REQUIRED` — the
-  UI must record check-out first, then cancel is no longer applicable.
-- Cancelling a `CHECKED_OUT` visit returns `409 VISIT_ALREADY_CLOSED`;
-  cancelling twice returns `409 VISIT_ALREADY_CANCELLED`.
-- Closed (`CHECKED_OUT`/`CANCELLED`) visits cannot be edited
+- Cancelling any visit returns `409 VISIT_ALREADY_CLOSED` if already
+  `CHECKED_OUT`/`CANCELLED`, or `409 VISIT_ALREADY_CANCELLED` if already
+  cancelled. Closed (`CHECKED_OUT`/`CANCELLED`) visits cannot be edited
   (`409 VISIT_NOT_EDITABLE`).
 - A visitor may have at most one active (`WAITING` or `CHECKED_IN`) visit
   (`409 ACTIVE_VISIT_EXISTS`).
 
-### Attendance check-in / check-out
+### Attendance check-in
 
 | Need | Endpoint | Auth |
 | --- | --- | --- |
 | Manual check-in (reception) | `POST /api/v1/attendance/check-in` with `method: "MANUAL"` | Staff JWT, `attendance:write` |
 | Face check-in | `POST /api/v1/attendance/check-in` with `method: "FACE"` | Staff JWT or kiosk token |
-| Manual check-out | `POST /api/v1/attendance/check-out` | Staff JWT, `attendance:write` |
-| Face check-out | `POST /api/v1/attendance/check-out` with `method: "FACE"` | Staff JWT or kiosk token |
+
 
 Always send `Idempotency-Key` on retries. Reuse the same key only for the exact
 same payload and only within the same operation. Handle `ALREADY_CHECKED_IN`,
@@ -143,7 +142,7 @@ rows. `confidence_score` is a string in this list view.
 | Update event | `PATCH /api/v1/events/{event_id}` | Staff JWT, `event:manage` |
 | Check-in to event | `POST /api/v1/attendance/check-in` with `method: "MANUAL"` or `method: "FACE"` | Staff JWT, `attendance:write`; or kiosk token |
 | Available events today | `GET /api/v1/events/available` | Any auth (`allow_kiosk=True`) |
-| Staff check-out by visitor | `POST /api/v1/attendance/check-out/visitor` | Staff JWT, `attendance:write` |
+
 | Per-event attendance summary | `GET /api/v1/reports/events/summary` | `report:read` |
 | Event guests list | `GET /api/v1/reports/events/{event_id}/guests` | `report:read` |
 | Event guests (all) | `GET /api/v1/reports/events/{event_id}/guests` (no pagination) | `report:read` |
@@ -152,7 +151,7 @@ rows. `confidence_score` is a string in this list view.
 Excel export generates a workbook with a "Ringkasan" summary sheet and one sheet per event.
 Each sheet columns: `No, NIK, Nama, Jabatan, Instansi, No. Telepon, Jam Masuk, Jam Keluar`.
 Quietly sanitizes cell values starting with `=+-@` by prepending `'`.
-Rows sorted by check-in time. Missing check-out shows empty.
+Rows sorted by check-in time.
 Filenames: `laporan-kehadiran-acara-{date}.xlsx`.
 
 Handle `EVENT_REQUIRED` 422 (event_id required when events exist today, with available events list),
@@ -161,7 +160,7 @@ Handle `EVENT_REQUIRED` 422 (event_id required when events exist today, with ava
 
 Face check-in to events follows the same flow as face check-in to attendance, but
 requires `event_id` when events are active today. New visitors require `full_name`,
-`nik`, `phone_number`, `job_title`, `institution`; NIK `^\d{16}$` format validation
+`nik`, `job_title`, `institution`; NIK `^\d{16}$` format validation
 applies; duplicate NIK among active visitors → `409 NIK_ALREADY_EXISTS`.
 
 ### Face recognition kiosk workflow
@@ -172,11 +171,11 @@ applies; duplicate NIK among active visitors → `409 NIK_ALREADY_EXISTS`.
 | Identify visitor | `POST /api/v1/face/identify` | Kiosk token or staff JWT (`face:identify`) |
 | Verify a known visitor | `POST /api/v1/face/verify` | Kiosk token or staff JWT (`face:verify`) |
 | Enroll a new face | `POST /api/v1/face/enroll` | Kiosk token or staff JWT (`face:enroll`) |
-| Check in / out | `POST /api/v1/attendance/check-in` / `check-out` | Kiosk token or staff JWT |
+| Check in | `POST /api/v1/attendance/check-in` | Kiosk token or staff JWT |
 
 Recommended kiosk flow: capture image -> `identify` (which internally enforces
 liveness and quality) -> if `MATCHED` and no active visit, `check-in`; if the
-visitor already has an active `CHECKED_IN` visit, `check-out`. If
+visitor already has an active `CHECKED_IN` visit. If
 `REVIEW_REQUIRED`, route to a staff review queue. Enrollment requires
 `consent_granted=true`. The kiosk client must send `X-Kiosk-Token` and never a
 staff JWT.
@@ -224,7 +223,6 @@ at 2000 rows. CSV is UTF-8 with BOM (Excel-friendly).
 | --- | --- | --- |
 | Users | `GET/POST /api/v1/admin/users`, `PATCH /api/v1/admin/users/{user_id}` | `user:manage` |
 | Audit logs | `GET /api/v1/admin/audit-logs` | `audit:read` |
-| Employees | `/api/v1/employees` CRUD | `employee:read` / `employee:write` |
 | Consent/privacy | visitor consent endpoints | `privacy:manage` |
 | Attendance correction | `POST /api/v1/admin/attendance/{id}/correct` | `attendance:correct` |
 
@@ -239,7 +237,7 @@ password, role, or active state revokes their sessions immediately.
 | Face identify | yes (`face:identify`) | yes |
 | Face verify | yes (`face:verify`) | yes |
 | Liveness | yes (`face:identify`) | yes |
-| Check-in / check-out | yes (`attendance:write`) | yes |
+
 | Attendance correction | yes (`attendance:correct`) | no |
 | Delete face profile | yes (`face:delete`) | no |
 | Visitors / visits / reports / kiosks / admin | yes (role-dependent) | no |
@@ -256,13 +254,13 @@ backend treats the kiosk header as authoritative.
 ## Data dependencies between modules
 
 - Create a visitor before a visit, face enrollment, or attendance.
-- Create an employee before assigning a visit host.
+
 - Create a kiosk and deliver its `device_token` before kiosk check-in/out.
 - Enroll a face (with consent) before face identification/verification will
   match that visitor.
 - A `CHECK_IN` requires an active (non-cancelled, non-checked-out) visit or
   creates one automatically.
-- A `CHECK_OUT` requires a `CHECKED_IN` visit.
+
 - Biometric consent withdrawal/deletion deactivates active face profiles, so
   face flows stop matching immediately.
 - Reports and the dashboard depend on visits and attendance logs existing.
@@ -274,11 +272,11 @@ backend treats the kiosk header as authoritative.
 2. **Read-only staff shell**: dashboard (`/reports/dashboard`), visitors list,
    visits list, attendance list. Safe to ship first; no writes.
 3. **Visitor and visit workflows**: create/edit/deactivate visitor, create/edit
-   visit, cancel waiting visit, employee lookup.
+   visit, cancel waiting visit.
 4. **Attendance workflows**: manual check-in/out with idempotency keys,
    attendance detail, correction (admin only).
 5. **Reports**: daily/monthly/visitors views, blob export.
-6. **Administration**: users, employees, kiosks (including one-time token
+6. **Administration**: users, kiosks (including one-time token
    provisioning), audit logs.
 7. **Privacy/consent**: per-visitor consent history, withdraw, biometric erase.
 8. **Kiosk client**: face capture UI, liveness, identify/verify, enroll,
@@ -314,21 +312,20 @@ These are not present in the backend today. Do not build UI that assumes them.
 6. **User deletion** — only deactivation via `PATCH /admin/users/{id}`.
 7. **Self-service profile/password change** — no `/auth/me` update or
    change-password endpoint; admins use `PATCH /admin/users/{id}`.
-8. **Visit check-in/check-out convenience routes** — check-in/out live under
+8. **Visit convenience routes** — the frontend manages visit creation under `/attendance`.
    `/attendance`; there are no `/visits/{id}/check-in` routes.
-9. **Cancel a checked-in visit** — intentionally unsupported
-   (`VISIT_CHECKOUT_REQUIRED`); the frontend must check out first.
+9. **Cancel a visit** — the frontend can cancel any visit.
 10. **"Currently inside" dedicated endpoint** — use
     `GET /visits?status=CHECKED_IN` or dashboard counters.
 11. **Real-time updates** — no WebSocket/SSE; polling only.
-12. **Visitor photo/avatar** — no image URL or thumbnail field; embeddings are
+13. **Visitor photo/avatar** — no image URL or thumbnail field; embeddings are
     never exposed.
-13. **Bulk visitor import/export** — only report export exists.
-14. **Audit log export** — not available.
-15. **System settings / policy management** — no endpoint for thresholds,
+14. **Bulk visitor import/export** — only report export exists.
+15. **Audit log export** — not available.
+16. **System settings / policy management** — no endpoint for thresholds,
     retention, or consent policy text.
 16. **Notifications** — no email/SMS/notification endpoints.
-17. **Report filters by kiosk/employee/department** — reports accept date/year/
+17. **Report filters by kiosk** — reports accept date/year/
     month/search/limit only.
 18. **Dashboard time range parameter** — the dashboard is fixed to "today".
 19. **Kiosk heartbeat endpoint** — `last_seen_at` is updated implicitly on
@@ -338,7 +335,7 @@ These are not present in the backend today. Do not build UI that assumes them.
 
 ## Verified vs unverified in this task
 
-- Verified live: `/health`, `/ready`, `/openapi.json` (47 operations / 37
+- Verified live: `/health`, `/ready`, `/openapi.json` (58 operations / 43
   paths), `/docs`, CORS preflight, 401/404/422 envelopes.
 - Verified from source and tests: all endpoint contracts, RBAC, error codes,
   reporting behavior, and the SQL Server `visitor_report` fix.

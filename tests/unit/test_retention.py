@@ -46,7 +46,6 @@ def _expired_records(db: Session, user_id: uuid.UUID) -> tuple[Visitor, FaceProf
         visitor_id=visitor.id,
         visit_status=VisitStatus.CHECKED_OUT,
         check_in_at=old,
-        check_out_at=old,
         active_visit_key=None,
     )
     db.add_all([profile, visit])

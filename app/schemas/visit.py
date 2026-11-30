@@ -13,12 +13,10 @@ from app.schemas.visitor import VisitorSummary
 class VisitCreate(BaseModel):
     visitor_id: uuid.UUID
     purpose: str | None = Field(default=None, max_length=255)
-    host_employee_id: uuid.UUID | None = None
 
 
 class VisitUpdate(BaseModel):
     purpose: str | None = Field(default=None, max_length=255)
-    host_employee_id: uuid.UUID | None = None
 
 
 class VisitCancelRequest(BaseModel):
@@ -30,9 +28,7 @@ class VisitOut(ORMModel):
     visitor_id: uuid.UUID
     visitor: VisitorSummary | None = None
     purpose: str | None = None
-    host_employee_id: uuid.UUID | None = None
     visit_status: VisitStatus
     check_in_at: datetime | None = None
-    check_out_at: datetime | None = None
     created_at: datetime
     updated_at: datetime

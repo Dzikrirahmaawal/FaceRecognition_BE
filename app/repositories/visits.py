@@ -14,7 +14,7 @@ def get(db: Session, visit_id: uuid.UUID, for_update: bool = False) -> Visit | N
     stmt = (
         select(Visit)
         .where(Visit.id == visit_id)
-        .options(joinedload(Visit.visitor), joinedload(Visit.host_employee), selectinload(Visit.attendance_logs))
+        .options(joinedload(Visit.visitor), selectinload(Visit.attendance_logs))
     )
     if for_update:
         stmt = stmt.with_for_update()
@@ -28,7 +28,7 @@ def get_active_for_visitor(db: Session, visitor_id: uuid.UUID, for_update: bool 
             Visit.visitor_id == visitor_id,
             Visit.visit_status.in_([VisitStatus.WAITING, VisitStatus.CHECKED_IN]),
         )
-        .options(joinedload(Visit.visitor), joinedload(Visit.host_employee), selectinload(Visit.attendance_logs))
+        .options(joinedload(Visit.visitor), selectinload(Visit.attendance_logs))
     )
     if for_update:
         stmt = stmt.with_for_update()
@@ -47,7 +47,7 @@ def list_visits(
 ):
     stmt = (
         select(Visit)
-        .options(joinedload(Visit.visitor), joinedload(Visit.host_employee))
+        .options(joinedload(Visit.visitor))
         .order_by(Visit.created_at.desc())
     )
     if visitor_id:

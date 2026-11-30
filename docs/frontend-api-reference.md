@@ -15,7 +15,7 @@ today, including the current reporting implementation.
 - Timestamps: ISO-8601, UTC (`Z` / `+00:00` suffix)
 - IDs: UUID strings
 - Report date boundaries use the configured business timezone (`Asia/Jakarta`)
-- Live OpenAPI version: 3.1.0, **47 operations across 37 paths**
+- Live OpenAPI version: 3.1.0, **58 operations across 43 paths**
 - Migration chain: base → 0001_initial_schema → 0002_user_biometric_profiles → 0003_events_and_event_attendance
 - Alembic version in production database: 0002_user_biometric_profiles
 - Frontend events API: 8 endpoints (GET /api/v1/events, POST /api/v1/events, GET /api/v1/events/{id}, PATCH /api/v1/events/{id}, PUT /api/v1/events/{id}, DELETE /api/v1/events/{id}, GET /api/v1/events/available)
@@ -259,8 +259,8 @@ Matrix derived from `app/core/permissions.py`:
 | `attendance:correct` | yes | yes | no | no | no |
 | `visit:read` | yes | yes | yes | yes | yes |
 | `visit:write` | yes | yes | yes | no | no |
-| `employee:read` | yes | yes | yes | no | no |
-| `employee:write` | yes | yes | no | no | no |
+
+
 | `report:read` | yes | yes | no | no | yes |
 | `audit:read` | yes | yes | no | no | no |
 | `privacy:manage` | yes | yes | no | no | no |
@@ -271,7 +271,7 @@ Permission failures return `403 FORBIDDEN` with message
 ## Endpoint inventory
 
 All paths below are prefixed with `/api/v1` except `/health` and `/ready`.
-44 operations across 37 paths in total (verified against live `/openapi.json`).
+58 operations across 43 paths in total (verified against live `/openapi.json`).
 
 ### 1. Authentication (4)
 
@@ -335,10 +335,10 @@ however, no anti-spoofing protection is active. `GET /`
 
 ```json
 // VisitorCreate
-{ "full_name": "<name>", "identity_number": "<optional>", "company_name": "<optional>", "phone_number": "<optional>", "email": "<optional email>" }
+{ "full_name": "<name>", "identity_number": "<optional>", "company_name": "<optional>", "job_title": "<optional>", "department": "<optional>" }
 
 // VisitorUpdate
-{ "full_name": "<optional>", "identity_number": "<optional>", "company_name": "<optional>", "phone_number": "<optional>", "email": "<optional email>", "is_active": true }
+{ "full_name": "<optional>", "identity_number": "<optional>", "company_name": "<optional>", "job_title": "<optional>", "is_active": true, "department": "<optional>" }
 
 // VisitorOut (data)
 {
@@ -349,6 +349,8 @@ however, no anti-spoofing protection is active. `GET /`
   "company_name": null,
   "phone_number": null,
   "email": null,
+  "job_title": null,
+  "department": null,
   "is_active": true,
   "has_active_face_profile": false,
   "created_at": "2026-11-11T03:00:00+00:00",
@@ -412,10 +414,10 @@ is `null` on granted records.
 
 ```json
 // VisitCreate
-{ "visitor_id": "<uuid>", "purpose": "<optional ≤255>", "host_employee_id": "<optional uuid>" }
+{ "visitor_id": "<uuid>", "purpose": "<optional ≤255>",  }
 
 // VisitUpdate
-{ "purpose": "<optional ≤255>", "host_employee_id": "<optional uuid>" }
+{ "purpose": "<optional ≤255>",  }
 
 // VisitCancelRequest
 { "reason": "<optional ≤255>" }
@@ -426,10 +428,10 @@ is `null` on granted records.
   "visitor_id": "00000000-0000-0000-0000-000000000000",
   "visitor": { "id": "...", "visitor_code": "VIS-...", "full_name": "<name>", "company_name": null },
   "purpose": "<optional>",
-  "host_employee_id": null,
+
   "visit_status": "WAITING",
   "check_in_at": null,
-  "check_out_at": null,
+
   "created_at": "...",
   "updated_at": "..."
 }
@@ -469,8 +471,12 @@ Multipart fields for enroll:
 | `image` | file | yes | `image/jpeg`, `image/png`, `image/webp`; max 5 MB |
 | `visitor_id` | UUID | no | Existing visitor; otherwise create from name fields |
 | `full_name` | string | no | Required when no `visitor_id` (`VISITOR_NAME_REQUIRED`) |
+| `nik` | string | no | ≤16 digits |
 | `identity_number` | string | no | ≤64 |
 | `company_name` | string | no | ≤150 |
+| `institution` | string | no | ≤150 |
+| `job_title` | string | no | ≤150 |
+| `department` | string | no | ≤150 | Department or division of the visitor |
 | `phone_number` | string | no | ≤30 |
 | `email` | string | no | — |
 | `consent_granted` | bool | no (default `true`) | Must be `true`; `false` returns `422 CONSENT_REQUIRED` |
@@ -515,6 +521,13 @@ returns `409 FACE_PROFILE_CONFLICT` on concurrent races. When
 the actual file (`INVALID_IMAGE_FORMAT`, `IMAGE_TYPE_MISMATCH`); minimum
 dimensions are 40x40 and max 25 MP.
 
+### 6b. Visitor Photo Upload and Retrieval
+
+| Method | Path | Auth | Permission | Notes | Success |
+| --- | --- | --- | --- | --- | --- |
+| POST | `/face/enroll` | Bearer or `X-Kiosk-Token` | `face:enroll` (staff only) | Upload visitor photo; `photo_url` is persisted in database; JPEG output, max 320px, UUID filename, quality ~80 | 201 |
+| GET | `/visitors/{visitor_id}` | Bearer | `visitor:read` | Returns `photo_url` in visitor response | 200 |
+| GET | `/static/photos/*{filename}` | None | Public access | Serve stored visitor photos | 200 file |
 ### 7. Face Identification (1)
 
 | Method | Path | Auth | Permission | Body | Success |
@@ -617,7 +630,7 @@ Model weights and code are both Apache 2.0 licensed.
   "kiosk_id": "<optional uuid>",
   "visit_id": "<optional uuid>",
   "purpose": "<optional ≤255>",
-  "host_employee_id": "<optional uuid>",
+  ,
   "method": "MANUAL",
   "confidence_score": 0.95
 }
@@ -631,7 +644,7 @@ Model weights and code are both Apache 2.0 licensed.
   "event_timestamp": "...",
   "visit_status": "CHECKED_IN",
   "check_in_at": "...",
-  "check_out_at": null,
+
   "kiosk_id": null
 }
 ```
@@ -724,7 +737,7 @@ staff-only; kiosk tokens are rejected with `403 FORBIDDEN`.
   "active_visitors": 0,
   "visitors_currently_inside": 0,
   "today_check_ins": 0,
-  "today_check_outs": 0,
+
   "pending_visits": 0,
   "active_kiosks": 0,
   "generated_at": "...",
@@ -750,7 +763,7 @@ correction rows are excluded from counts.
   "date": "2026-11-11",
   "timezone": "Asia/Jakarta",
   "total_check_ins": 0,
-  "total_check_outs": 0,
+
   "rows": [ { "hour": 0, "check_ins": 0, "check_outs": 0 } ]
 }
 
@@ -760,7 +773,7 @@ correction rows are excluded from counts.
   "month": 11,
   "timezone": "Asia/Jakarta",
   "total_check_ins": 0,
-  "total_check_outs": 0,
+
   "rows": [ { "date": "2026-11-01", "check_ins": 0, "check_outs": 0 } ]
 }
 
@@ -869,10 +882,10 @@ list of violations in `details`). Duplicate username/email return
 | Method | Path | Auth | Permission | Params / body | Success |
 | --- | --- | --- | --- | --- | --- |
 | POST | `/employees` | Bearer | `employee:write` | `EmployeeCreate` | 201 |
-| GET | `/employees` | Bearer | `employee:read` | `page`, `page_size`, `search` (≤150), `is_active` | 200 + meta |
-| GET | `/employees/{employee_id}` | Bearer | `employee:read` | path UUID | 200 |
-| PUT | `/employees/{employee_id}` | Bearer | `employee:write` | `EmployeeUpdate` | 200 |
-| DELETE | `/employees/{employee_id}` | Bearer | `employee:write` | path UUID | 200 (soft deactivate) |
+
+
+
+
 
 ```json
 // EmployeeCreate
@@ -891,7 +904,7 @@ list of violations in `details`). Duplicate username/email return
 
 Business rules: unique `employee_code` (`409 EMPLOYEE_CODE_EXISTS`) and email
 (`409 EMPLOYEE_EMAIL_EXISTS`); emails are lowercased. Note that
-`employee:write` is required for `DELETE` (deactivation), unlike visitors
+
 which use `visitor:delete`.
 
 ### 18. Audit Logs (1)
@@ -917,167 +930,163 @@ Recorded actions include `LOGIN_SUCCESS`, `LOGIN_FAILED`, `TOKEN_REFRESHED`,
 `LIVENESS_TESTED`, `ATTENDANCE_CHECK_IN`, `ATTENDANCE_CHECK_OUT`,
 `ATTENDANCE_CORRECTED`, `EMPLOYEE_CREATED`, `EMPLOYEE_UPDATED`,
 `EMPLOYEE_DEACTIVATED`, `KIOSK_CREATED`, `KIOSK_STATUS_CHANGED`. There is no
-audit export endpoint.
-`,
-    }
-    
-    ### 19. Events (8)
-    
-    | Method | Path | Auth | Permission | Params | Success |
-    | --- | --- | --- | --- | --- | --- |
-    | POST | `/api/v1/events` | Bearer | `event:manage` | `EventCreate` | 201 |
-    | GET | `/api/v1/events` | Bearer | `event:read` | `page`, `page_size`, `search`, `is_active`, `include_deleted`, `date_from`, `date_to` | 200 + meta |
-    | GET | `/api/v1/events/{event_id}` | Bearer | `event:read` | path UUID | 200 |
-    | PATCH | `/api/v1/events/{event_id}` | Bearer | `event:manage` | `EventUpdate` | 200 |
-    | PUT | `/api/v1/events/{event_id}` | Bearer | `event:manage` | `EventUpdate` (name required) | 200 |
-    | DELETE | `/api/v1/events/{event_id}` | Bearer | `event:manage` | — | 200 |
-    | GET | `/api/v1/events/available` | Bearer | `event:read` ` (allow_kiosk=True) | `date` (date, optional) | 200 |
-    | GET | `/api/v1/reports/events/summary` | Bearer | `report:read` | `date` (date, optional) | 200 |
-    | GET | `/api/v1/reports/events/{event_id}/guests` | Bearer | `report:read` | `event_id` path UUID, `date` (date, optional), `page` 1..200, `page_size` 1..200 | 200 |
-    | GET | `/api/v1/reports/events/export` | Bearer | `report:read` | `date` (date, optional), `event_id` path UUID | 200 file |
-    
-    ```json
-    // EventOut
-    {
-      "id": "...",
-      "name": "...",
-      "description": null,
-      "location": null,
-      "starts_at": "...",
-      "ends_at": "...",
-      "is_active": true,
-      "created_by": null,
-      "created_at": "...",
-      "updated_at": "...",
-      "deleted_at": null
-    }
-    ```
-    
-    ```json
-    // EventAvailableOut
-    {
-      "id": "...",
-      "name": "...",
-      "starts_at": "...",
-      "ends_at": "...",
-      "location": null
-    }
-    ```
-    
-    ```json
-    // EventSummaryRow
-    {
-      "event_id": "...",
-      "name": "...",
-      "starts_at": "...",
-      "ends_at": "...",
-      "location": null,
-      "total_guests": 0,
-      "checked_out": 0,
-      "still_present": 0
-    }
-    ```
-    
-    ```json
-    // EventsSummaryOut
-    {
-      "date": "2026-11-24",
-      "timezone": "Asia/Jakarta",
-      "events": [...],
-      "unique_guests_total": 0
-    }
-    ```
-    
-    ```json
-    // EventGuestRow
-    {
-      "visitor_id": "...",
-      "nik": null,
-      "full_name": "<name>",
-      "job_title": null,
-      "institution": null,
-      "phone_number": null,
-      "check_in_at": null,
-      "check_out_at": null
-    }
-    ```
-    
-    ```json
-    // EventGuestsOut
-    {
-      "event_id": "...",
-      "date": "2026-11-24",
-      "items": [...],
-      "total": 0,
-      "page": 1,
-      "page_size": 20,
-      "total_pages": 1
-    }
-    ```
-    
-    **Event check-in** (`POST /api/v1/attendance/check-in`):
-    - When events exist for the current day, `event_id` is required;
-      otherwise `422 EVENT_REQUIRED` with available events details.
-    - Invalid/inactive/deleted/not-today events → `409 EVENT_NOT_AVAILABLE`.
-    - Duplicate same guest+event+local day → `409 ALREADY_CHECKED_IN_EVENT`.
-    - Event check-ins reuse/create the visitor's active `CHECKED_IN` visit for the day;
-      `event_unique_key` = `"{visit_id}:{event_id}:CHECK_IN"` (legacy `"{visit_id}:CHECK_IN"` unchanged).
-    
-    **Staff check-out** (`POST /api/v1/attendance/check-out/visitor`):
-    - Staff-only (`require_permissions(ATTENDANCE_WRITE)`).
-    - Closes all open check-ins of the local day (optional `event_id`).
-    - Idempotent: empty list + message if nothing to close.
-    - Inserts `CHECK_OUT` rows with `event_unique_key="{check_in_id}:CHECK_OUT"`.
-    - Closes the visit if no open check-ins remain.
-    - Legacy kiosk `/attendance/check-out` untouched (visit-level only).
-    
-    **Excel export** (`GET /api/v1/reports/events/export`):
-    - Generates an XLSX workbook with a "Ringkasan" summary sheet and one sheet per event.
-    - Each sheet columns: `No, NIK, Nama, Jabatan, Instansi, No. Telepon, Jam Masuk, Jam Keluar`.
-    - Quietly sanitizes cell values starting with `=+-@` by prepending `'`.
-    - Rows are sorted by check-in time. Missing check-out shows empty.
-    - Filename: `laporan-kehadiran-acara-{date}.xlsx`.
-    
-    ```json
-    // EventSummaryRow example
-    {
-      "event_id": "...",
-      "name": "Hari Raya Meeting",
-      "starts_at": "2026-11-24T09:00:00+07:00",
-      "ends_at": "2026-11-24T17:00:00+07:00",
-      "location": "Conference Room A",
-      "total_guests": 15,
-      "checked_out": 10,
-      "still_present": 5
-    }
-    ```
-    
-    ```json
-    // EventGuestsOut example
-    {
-      "event_id": "...",
-      "date": "2026-11-24",
-      "items": [
-        { "visitor_id": "...", "nik": "1234567890123456", "full_name": "Budi Santoso", "job_title": "Guest", "institution": "PT Telkom", "phone_number": "08123456789", "check_in_at": "2026-11-24T09:15:00+07:00", "check_out_at": "2026-11-24T17:00:00+07:00" }
-      ],
-      "total": 1,
-      "page": 1,
-      "page_size": 20,
-      "total_pages": 1
-    }
-    ```
-    
-    **Error codes:**
-    - `EVENT_REQUIRED` 422 — event_id required for check-in when events exist today; includes `available_events` list.
-    - `EVENT_NOT_AVAILABLE` 409 — event is inactive, deleted, or not scheduled for today.
-    - `EVENT_NOT_FOUND` 404 — event does not exist.
-    - `EVENT_ALREADY_DELETED` 409 — event already soft-deleted.
-    - `EVENT_CONFLICT` 409 — update/violation of constraint.
-    - `ALREADY_CHECKED_IN_EVENT` 409 — visitor already checked in to this event today.
-    - `NIK_INVALID_FORMAT` 422 — NIK must be exactly 16 digits (new visitors only).
-    - `NIK_ALREADY_EXISTS` 409 — duplicate NIK among active visitors (new visitors only; NOT applied on `/visitors` CRUD).
-    - `VALIDATION_ERROR` 422 — required fields missing (new visitors require `full_name`, `nik`, `phone_number`, `job_title`, `institution`).
-    """
+audit export endpoint. There is no audit export endpoint.
+
+### 19. Events (10)
+
+| Method | Path | Auth | Permission | Params | Success |
+| --- | --- | --- | --- | --- | --- |
+| POST | `/api/v1/events` | Bearer | `event:manage` | `EventCreate` | 201 |
+| GET | `/api/v1/events` | Bearer | `event:read` | `page`, `page_size`, `search`, `is_active`, `include_deleted`, `date_from`, `date_to` | 200 + meta |
+| GET | `/api/v1/events/{event_id}` | Bearer | `event:read` | path UUID | 200 |
+| PATCH | `/api/v1/events/{event_id}` | Bearer | `event:manage` | `EventUpdate` | 200 |
+| PUT | `/api/v1/events/{event_id}` | Bearer | `event:manage` | `EventUpdate` (name required) | 200 |
+| DELETE | `/api/v1/events/{event_id}` | Bearer | `event:manage` | — | 200 |
+| GET | `/api/v1/events/available` | Bearer | `event:read` (allow_kiosk=True) | `date` (date, optional) | 200 |
+| GET | `/api/v1/reports/events/summary` | Bearer | `report:read` | `date` (date, optional) | 200 |
+| GET | `/api/v1/reports/events/{event_id}/guests` | Bearer | `report:read` | `event_id` path UUID, `date` (date, optional), `page` 1..200, `page_size` 1..200 | 200 |
+| GET | `/api/v1/reports/events/export` | Bearer | `report:read` | `date` (date, optional), `event_id` path UUID | 200 file |
+
+```json
+// EventOut
+{
+  "id": "...",
+  "name": "...",
+  "description": null,
+  "location": null,
+  "starts_at": "...",
+  "ends_at": "...",
+  "is_active": true,
+  "created_by": null,
+  "created_at": "...",
+  "updated_at": "...",
+  "deleted_at": null
+}
+```
+
+```json
+// EventAvailableOut
+{
+  "id": "...",
+  "name": "...",
+  "starts_at": "...",
+  "ends_at": "...",
+  "location": null
+}
+```
+
+```json
+// EventSummaryRow
+{
+  "event_id": "...",
+  "name": "...",
+  "starts_at": "...",
+  "ends_at": "...",
+  "location": null,
+  "total_guests": 0,
+
+  "still_present": 0
+}
+```
+
+```json
+// EventsSummaryOut
+{
+  "date": "2026-11-24",
+  "timezone": "Asia/Jakarta",
+  "events": [...],
+  "unique_guests_total": 0
+}
+```
+
+```json
+// EventGuestRow
+{
+  "visitor_id": "...",
+  "nik": null,
+  "full_name": "<name>",
+  "job_title": null,
+  "department": null,
+  "institution": null,
+  "phone_number": null,
+  "check_in_at": null,
+
+}
+```
+
+```json
+// EventGuestsOut
+{
+  "event_id": "...",
+  "date": "2026-11-24",
+  "items": [...],
+  "total": 0,
+  "page": 1,
+  "page_size": 20,
+  "total_pages": 1
+}
+```
+
+**Event check-in** (`POST /api/v1/attendance/check-in`):
+- When events exist for the current day, `event_id` is required; otherwise `422 EVENT_REQUIRED` with available events details.
+- Invalid/inactive/deleted/not-today events → `409 EVENT_NOT_AVAILABLE`.
+- Duplicate same guest+event+local day → `409 ALREADY_CHECKED_IN_EVENT`.
+- Event check-ins reuse/create the visitor's active `CHECKED_IN` visit for the day; `event_unique_key` = `"{visit_id}:{event_id}:CHECK_IN"` (legacy `"{visit_id}:CHECK_IN"` unchanged).
+
+**Staff check-out** (`POST /api/v1/attendance/check-out/visitor`):
+- Staff-only (`require_permissions(ATTENDANCE_WRITE)`).
+- Closes all open check-ins of the local day (optional `event_id`).
+- Idempotent: empty list + message if nothing to close.
+- Inserts `CHECK_OUT` rows with `event_unique_key="{check_in_id}:CHECK_OUT"`.
+- Closes the visit if no open check-ins remain.
+- Legacy kiosk `/attendance/check-out` untouched (visit-level only).
+
+**Excel export** (`GET /api/v1/reports/events/export`):
+- Generates an XLSX workbook with a "Ringkasan" summary sheet and one sheet per event.
+- Each sheet columns: `No, NIK, Nama, Jabatan, Instansi, No. Telepon, Jam Masuk, Jam Keluar`.
+- Quietly sanitizes cell values starting with `=+-@` by prepending `'`.
+- Rows are sorted by check-in time. Missing check-out shows empty.
+- Filename: `laporan-kehadiran-acara-{date}.xlsx`.
+
+```json
+// EventSummaryRow example
+{
+  "event_id": "...",
+  "name": "Hari Raya Meeting",
+  "starts_at": "2026-11-24T09:00:00+07:00",
+  "ends_at": "2026-11-24T17:00:00+07:00",
+  "location": "Conference Room A",
+  "total_guests": 15,
+  "checked_out": 10,
+  "still_present": 5
+}
+```
+
+```json
+// EventGuestsOut example
+{
+  "event_id": "...",
+  "date": "2026-11-24",
+  "items": [
+    { "visitor_id": "...", "nik": "1234567890123456", "full_name": "Budi Santoso", "job_title": "Guest", "institution": "PT Telkom",  "check_in_at": "2026-11-24T09:15:00+07:00",  }
+  ],
+  "total": 1,
+  "page": 1,
+  "page_size": 20,
+  "total_pages": 1
+}
+```
+
+**Error codes:**
+- `EVENT_REQUIRED` 422 — event_id required for check-in when events exist today; includes `available_events` list.
+- `EVENT_NOT_AVAILABLE` 409 — event is inactive, deleted, or not scheduled for today.
+- `EVENT_NOT_FOUND` 404 — event does not exist.
+- `EVENT_ALREADY_DELETED` 409 — event already soft-deleted.
+- `EVENT_CONFLICT` 409 — update/violation of constraint.
+- `ALREADY_CHECKED_IN_EVENT` 409 — visitor already checked in to this event today.
+- `NIK_INVALID_FORMAT` 422 — NIK must be exactly 16 digits (new visitors only).
+- `NIK_ALREADY_EXISTS` 409 — duplicate NIK among active visitors (new visitors only; NOT applied on `/visitors` CRUD).
+- `VALIDATION_ERROR` 422 — required fields missing (new visitors require `full_name`, `nik`, `phone_number`, `job_title`, `institution`).
 
     ## Verified connectivity (live, 2026-11-11)
 
@@ -1086,7 +1095,7 @@ audit export endpoint.
 | `GET /health` | 200, `status: ok` |
 | `GET /ready` | 200, database + mock face + mock liveness ready |
 | `GET /docs` | 200 |
-| `GET /openapi.json` | 200, OpenAPI 3.1.0, 47 operations / 37 paths |
+| `GET /openapi.json` | 200, OpenAPI 3.1.0, 58 operations / 43 paths |
 | Unauthenticated staff reads (`/api/v1/visitors`) | 401 `UNAUTHORIZED` |
 | Unknown route | 404 `HTTP_404` |
 | Wrong method (`DELETE /health`) | 405 `HTTP_405` |

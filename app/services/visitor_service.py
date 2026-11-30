@@ -46,8 +46,7 @@ def create_visitor(
         full_name=data.full_name.strip(),
         identity_number=data.identity_number,
         company_name=data.company_name,
-        phone_number=data.phone_number,
-        email=str(data.email).lower() if data.email else None,
+        department=data.department,
         is_active=True,
     )
     visitors_repo.add(db, visitor)
@@ -96,8 +95,6 @@ def update_visitor(
 ) -> Visitor:
     visitor = get_or_404(db, visitor_id)
     changes = data.model_dump(exclude_unset=True)
-    if "email" in changes and changes["email"] is not None:
-        changes["email"] = str(changes["email"]).lower()
     for field, value in changes.items():
         setattr(visitor, field, value)
     try:

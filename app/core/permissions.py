@@ -21,8 +21,6 @@ class Permission(str, enum.Enum):
     ATTENDANCE_CORRECT = "attendance:correct"
     VISIT_READ = "visit:read"
     VISIT_WRITE = "visit:write"
-    EMPLOYEE_READ = "employee:read"
-    EMPLOYEE_WRITE = "employee:write"
     EVENT_READ = "event:read"
     EVENT_MANAGE = "event:manage"
     REPORT_READ = "report:read"
@@ -48,8 +46,6 @@ ROLE_PERMISSIONS: dict[UserRole, frozenset[Permission]] = {
             Permission.ATTENDANCE_CORRECT,
             Permission.VISIT_READ,
             Permission.VISIT_WRITE,
-            Permission.EMPLOYEE_READ,
-            Permission.EMPLOYEE_WRITE,
             Permission.EVENT_READ,
             Permission.EVENT_MANAGE,
             Permission.REPORT_READ,
@@ -69,7 +65,6 @@ ROLE_PERMISSIONS: dict[UserRole, frozenset[Permission]] = {
             Permission.ATTENDANCE_WRITE,
             Permission.VISIT_READ,
             Permission.VISIT_WRITE,
-            Permission.EMPLOYEE_READ,
             Permission.EVENT_READ,
             Permission.KIOSK_READ,
         }

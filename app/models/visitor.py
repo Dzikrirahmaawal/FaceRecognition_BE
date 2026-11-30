@@ -20,8 +20,6 @@ class Visitor(TimestampMixin, Base):
     __tablename__ = "visitors"
     __table_args__ = (
         Index("ix_visitors_full_name", "full_name"),
-        Index("ix_visitors_phone_number", "phone_number"),
-        Index("ix_visitors_email", "email"),
         Index("ix_visitors_is_active", "is_active"),
         Index(
             "uq_visitors_identity_number_not_null",
@@ -37,9 +35,9 @@ class Visitor(TimestampMixin, Base):
     full_name: Mapped[str] = mapped_column(Unicode(150), nullable=False)
     identity_number: Mapped[str | None] = mapped_column(Unicode(64), nullable=True)
     company_name: Mapped[str | None] = mapped_column(Unicode(150), nullable=True)
-    phone_number: Mapped[str | None] = mapped_column(Unicode(30), nullable=True)
-    email: Mapped[str | None] = mapped_column(Unicode(255), nullable=True)
     job_title: Mapped[str | None] = mapped_column(Unicode(150), nullable=True)
+    department: Mapped[str | None] = mapped_column(Unicode(150), nullable=True)
+    photo_url: Mapped[str | None] = mapped_column(Unicode(500), nullable=True)
     is_active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
 
     face_profiles: Mapped[list["FaceProfile"]] = relationship(

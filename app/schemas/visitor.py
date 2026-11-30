@@ -12,19 +12,18 @@ class VisitorCreate(BaseModel):
     full_name: str = Field(min_length=1, max_length=150)
     identity_number: str | None = Field(default=None, max_length=64)
     company_name: str | None = Field(default=None, max_length=150)
-    phone_number: str | None = Field(default=None, max_length=30)
-    email: EmailStr | None = None
     job_title: str | None = Field(default=None, max_length=150)
+    department: str | None = Field(default=None, max_length=150)
 
 
 class VisitorUpdate(BaseModel):
     full_name: str | None = Field(default=None, min_length=1, max_length=150)
     identity_number: str | None = Field(default=None, max_length=64)
     company_name: str | None = Field(default=None, max_length=150)
-    phone_number: str | None = Field(default=None, max_length=30)
-    email: EmailStr | None = None
     job_title: str | None = Field(default=None, max_length=150)
     is_active: bool | None = None
+    department: str | None = Field(default=None, max_length=150)
+    photo_url: str | None = Field(default=None, max_length=500)
 
 
 class VisitorSummary(ORMModel):
@@ -40,9 +39,8 @@ class VisitorOut(ORMModel):
     full_name: str
     identity_number: str | None = None
     company_name: str | None = None
-    phone_number: str | None = None
-    email: EmailStr | None = None
     job_title: str | None = None
+    department: str | None = None
     is_active: bool
     has_active_face_profile: bool = False
     created_at: datetime

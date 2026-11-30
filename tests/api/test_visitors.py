@@ -9,8 +9,6 @@ async def test_visitor_crud_and_soft_delete(client, admin_headers):
             "full_name": "Alice Visitor",
             "identity_number": "ID-001",
             "company_name": "Acme",
-            "phone_number": "081200000001",
-            "email": "alice@example.com",
         },
     )
     assert created.status_code == 201, created.text
