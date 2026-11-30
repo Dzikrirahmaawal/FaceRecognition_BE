@@ -13,6 +13,7 @@ class VisitorCreate(BaseModel):
     identity_number: str | None = Field(default=None, max_length=64)
     company_name: str | None = Field(default=None, max_length=150)
     job_title: str | None = Field(default=None, max_length=150)
+    department: str | None = Field(default=None, max_length=150)
 
 
 class VisitorUpdate(BaseModel):
@@ -21,6 +22,8 @@ class VisitorUpdate(BaseModel):
     company_name: str | None = Field(default=None, max_length=150)
     job_title: str | None = Field(default=None, max_length=150)
     is_active: bool | None = None
+    department: str | None = Field(default=None, max_length=150)
+    photo_url: str | None = Field(default=None, max_length=500)
 
 
 class VisitorSummary(ORMModel):
@@ -37,6 +40,7 @@ class VisitorOut(ORMModel):
     identity_number: str | None = None
     company_name: str | None = None
     job_title: str | None = None
+    department: str | None = None
     is_active: bool
     has_active_face_profile: bool = False
     created_at: datetime

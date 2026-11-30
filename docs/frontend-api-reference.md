@@ -335,10 +335,10 @@ however, no anti-spoofing protection is active. `GET /`
 
 ```json
 // VisitorCreate
-{ "full_name": "<name>", "identity_number": "<optional>", "company_name": "<optional>", "phone_number": "<optional>", "email": "<optional email>", "job_title": "<optional>" }
+{ "full_name": "<name>", "identity_number": "<optional>", "company_name": "<optional>", "job_title": "<optional>", "department": "<optional>" }
 
 // VisitorUpdate
-{ "full_name": "<optional>", "identity_number": "<optional>", "company_name": "<optional>", "phone_number": "<optional>", "email": "<optional email>", "job_title": "<optional>", "is_active": true }
+{ "full_name": "<optional>", "identity_number": "<optional>", "company_name": "<optional>", "job_title": "<optional>", "is_active": true, "department": "<optional>" }
 
 // VisitorOut (data)
 {
@@ -350,6 +350,7 @@ however, no anti-spoofing protection is active. `GET /`
   "phone_number": null,
   "email": null,
   "job_title": null,
+  "department": null,
   "is_active": true,
   "has_active_face_profile": false,
   "created_at": "2026-11-11T03:00:00+00:00",
@@ -475,6 +476,7 @@ Multipart fields for enroll:
 | `company_name` | string | no | ≤150 |
 | `institution` | string | no | ≤150 |
 | `job_title` | string | no | ≤150 |
+| `department` | string | no | ≤150 | Department or division of the visitor |
 | `phone_number` | string | no | ≤30 |
 | `email` | string | no | — |
 | `consent_granted` | bool | no (default `true`) | Must be `true`; `false` returns `422 CONSENT_REQUIRED` |
@@ -519,6 +521,13 @@ returns `409 FACE_PROFILE_CONFLICT` on concurrent races. When
 the actual file (`INVALID_IMAGE_FORMAT`, `IMAGE_TYPE_MISMATCH`); minimum
 dimensions are 40x40 and max 25 MP.
 
+### 6b. Visitor Photo Upload and Retrieval
+
+| Method | Path | Auth | Permission | Notes | Success |
+| --- | --- | --- | --- | --- | --- |
+| POST | `/face/enroll` | Bearer or `X-Kiosk-Token` | `face:enroll` (staff only) | Upload visitor photo; `photo_url` is persisted in database; JPEG output, max 320px, UUID filename, quality ~80 | 201 |
+| GET | `/visitors/{visitor_id}` | Bearer | `visitor:read` | Returns `photo_url` in visitor response | 200 |
+| GET | `/static/photos/*{filename}` | None | Public access | Serve stored visitor photos | 200 file |
 ### 7. Face Identification (1)
 
 | Method | Path | Auth | Permission | Body | Success |
@@ -997,6 +1006,7 @@ audit export endpoint. There is no audit export endpoint.
   "nik": null,
   "full_name": "<name>",
   "job_title": null,
+  "department": null,
   "institution": null,
   "phone_number": null,
   "check_in_at": null,

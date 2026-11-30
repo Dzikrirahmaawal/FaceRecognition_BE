@@ -46,6 +46,7 @@ def create_visitor(
         full_name=data.full_name.strip(),
         identity_number=data.identity_number,
         company_name=data.company_name,
+        department=data.department,
         is_active=True,
     )
     visitors_repo.add(db, visitor)

@@ -36,6 +36,8 @@ class Visitor(TimestampMixin, Base):
     identity_number: Mapped[str | None] = mapped_column(Unicode(64), nullable=True)
     company_name: Mapped[str | None] = mapped_column(Unicode(150), nullable=True)
     job_title: Mapped[str | None] = mapped_column(Unicode(150), nullable=True)
+    department: Mapped[str | None] = mapped_column(Unicode(150), nullable=True)
+    photo_url: Mapped[str | None] = mapped_column(Unicode(500), nullable=True)
     is_active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
 
     face_profiles: Mapped[list["FaceProfile"]] = relationship(

@@ -356,6 +356,7 @@ export interface VisitorCreate {
   identity_number?: string | null;
   company_name?: string | null;
   job_title?: string | null;
+  department?: string | null;
 }
 
 export interface VisitorUpdate {
@@ -364,6 +365,7 @@ export interface VisitorUpdate {
   company_name?: string | null;
   job_title?: string | null;
   is_active?: boolean | null;
+  department?: string | null;
 }
 
 export interface VisitorSummary {
@@ -378,6 +380,7 @@ export interface VisitorOut {
   identity_number: string | null;
   company_name: string | null;
   job_title: string | null;
+  department: string | null;
   is_active: boolean;
   has_active_face_profile: boolean;
   created_at: string;
@@ -596,6 +599,7 @@ export interface FaceEnrollFormMeta {
   company_name?: string | null;
   institution?: string | null;
   job_title?: string | null;
+  department?: string | null;
   consent_granted?: boolean;
   consent_policy_version?: string;
   replace_existing?: boolean;

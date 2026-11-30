@@ -72,6 +72,8 @@ the `Asia/Jakarta` business day and exclude correction rows.
 | Consent history | `GET /api/v1/visitors/{visitor_id}/consents` | `privacy:manage` |
 | Withdraw biometric consent | `POST /api/v1/visitors/{visitor_id}/biometric/withdraw` | `privacy:manage` |
 | Erase biometric data | `DELETE /api/v1/visitors/{visitor_id}/biometric` | `privacy:manage` |
+| **Visitor department (Bagian)** | `department` field in `VisitorOut` | `visitor:read` |
+| Visitor photo upload and retrieval | `photo_url` in `VisitorOut` / `POST /face/enroll` | `visitor:read` / `face:enroll` |
 
 | Create visit from visitor | `POST /api/v1/visits` | `visit:write` |
 
