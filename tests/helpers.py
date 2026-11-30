@@ -50,7 +50,6 @@ async def enroll_visitor(
             "nik": nik,
             "job_title": job_title,
             "institution": institution,
-            "phone_number": "08123456789",
             "consent_granted": "true",
             "consent_policy_version": "1.0",
         },

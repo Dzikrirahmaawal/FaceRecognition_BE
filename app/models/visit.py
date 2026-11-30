@@ -13,7 +13,6 @@ from app.models.enums import VisitStatus
 
 if TYPE_CHECKING:
     from app.models.attendance import AttendanceLog
-    from app.models.employee import Employee
     from app.models.visitor import Visitor
 
 
@@ -26,7 +25,6 @@ class Visit(TimestampMixin, Base):
             name="active_key_matches_status",
         ),
         Index("ix_visits_visitor_id", "visitor_id"),
-        Index("ix_visits_host_employee_id", "host_employee_id"),
         Index("ix_visits_visit_status", "visit_status"),
         Index("ix_visits_check_in_at", "check_in_at"),
         Index(
@@ -60,18 +58,15 @@ class Visit(TimestampMixin, Base):
         GUID(), ForeignKey("visitors.id", ondelete="NO ACTION"), nullable=False
     )
     purpose: Mapped[str | None] = mapped_column(Unicode(255), nullable=True)
-    host_employee_id: Mapped[uuid.UUID | None] = mapped_column(
-        GUID(), ForeignKey("employees.id", ondelete="SET NULL"), nullable=True
-    )
+
     visit_status: Mapped[VisitStatus] = mapped_column(
         EnumString(VisitStatus, 20), nullable=False, default=VisitStatus.WAITING
     )
     check_in_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
-    check_out_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     active_visit_key: Mapped[uuid.UUID | None] = mapped_column(GUID(), nullable=True)
 
     visitor: Mapped["Visitor"] = relationship(back_populates="visits", lazy="joined")
-    host_employee: Mapped["Employee | None"] = relationship(back_populates="hosted_visits", lazy="joined")
+
     attendance_logs: Mapped[list["AttendanceLog"]] = relationship(
         back_populates="visit", lazy="selectin", order_by="AttendanceLog.event_timestamp"
     )

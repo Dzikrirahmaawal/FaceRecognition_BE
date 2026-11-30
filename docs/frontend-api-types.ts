@@ -104,12 +104,11 @@ export type EventsSummaryOut = {
 export type EventGuestRow = {
   visitor_id: string;
   nik?: string;
-  full_name: string;
   job_title?: string;
   institution?: string;
-  phone_number?: string;
+
   check_in_at?: string;
-  check_out_at?: string;
+
 };
 
 /** Paginated list of event guests. */
@@ -282,7 +281,6 @@ export interface UserOut {
   id: string;
   username: string;
   email: string;
-  full_name: string;
   role: UserRole;
   is_active: boolean;
   last_login_at: string | null;
@@ -355,11 +353,8 @@ export type ReadyResponse = ApiSuccess<ReadyData>;
 /* -------------------------------------------------------------------------- */
 
 export interface VisitorCreate {
-  full_name: string;
   identity_number?: string | null;
   company_name?: string | null;
-  phone_number?: string | null;
-  email?: string | null;
   job_title?: string | null;
 }
 
@@ -367,8 +362,6 @@ export interface VisitorUpdate {
   full_name?: string | null;
   identity_number?: string | null;
   company_name?: string | null;
-  phone_number?: string | null;
-  email?: string | null;
   job_title?: string | null;
   is_active?: boolean | null;
 }
@@ -376,18 +369,14 @@ export interface VisitorUpdate {
 export interface VisitorSummary {
   id: string;
   visitor_code: string;
-  full_name: string;
   company_name: string | null;
 }
 
 export interface VisitorOut {
   id: string;
   visitor_code: string;
-  full_name: string;
   identity_number: string | null;
   company_name: string | null;
-  phone_number: string | null;
-  email: string | null;
   job_title: string | null;
   is_active: boolean;
   has_active_face_profile: boolean;
@@ -445,12 +434,12 @@ export interface ConsentRecordOut {
 export interface VisitCreate {
   visitor_id: string;
   purpose?: string | null;
-  host_employee_id?: string | null;
+
 }
 
 export interface VisitUpdate {
   purpose?: string | null;
-  host_employee_id?: string | null;
+
 }
 
 export interface VisitCancelRequest {
@@ -462,10 +451,8 @@ export interface VisitOut {
   visitor_id: string;
   visitor: VisitorSummary | null;
   purpose: string | null;
-  host_employee_id: string | null;
   visit_status: VisitStatus;
   check_in_at: string | null;
-  check_out_at: string | null;
   created_at: string;
   updated_at: string;
 }
@@ -481,38 +468,11 @@ export interface VisitListQuery {
 }
 
 /* -------------------------------------------------------------------------- */
-/* Employees                                                                  */
 /* -------------------------------------------------------------------------- */
 
 export interface EmployeeCreate {
-  employee_code: string;
-  full_name: string;
-  department?: string | null;
-  email?: string | null;
-  phone_number?: string | null;
 }
 
-export interface EmployeeUpdate {
-  full_name?: string | null;
-  department?: string | null;
-  email?: string | null;
-  phone_number?: string | null;
-  is_active?: boolean | null;
-}
-
-export interface EmployeeOut {
-  id: string;
-  employee_code: string;
-  full_name: string;
-  department: string | null;
-  email: string | null;
-  phone_number: string | null;
-  is_active: boolean;
-  created_at: string;
-  updated_at: string;
-}
-
-export interface EmployeeListQuery {
   page?: number;
   page_size?: number;
   search?: string;
@@ -564,7 +524,7 @@ export interface CheckInRequest {
   kiosk_id?: string | null;
   visit_id?: string | null;
   purpose?: string | null;
-  host_employee_id?: string | null;
+
   method?: AttendanceMethod;
   /** Decimal between 0 and 1; accepted as a number or numeric string. */
   confidence_score?: number | string | null;
@@ -636,8 +596,6 @@ export interface FaceEnrollFormMeta {
   company_name?: string | null;
   institution?: string | null;
   job_title?: string | null;
-  phone_number?: string | null;
-  email?: string | null;
   consent_granted?: boolean;
   consent_policy_version?: string;
   replace_existing?: boolean;
@@ -724,7 +682,6 @@ export interface MonthlyReportOut {
 export interface VisitorReportRow {
   visitor_id: string;
   visitor_code: string;
-  full_name: string;
   company_name: string | null;
   visit_count: number;
   last_visit_at: string | null;
@@ -767,12 +724,10 @@ export interface UserCreate {
   username: string;
   email: string;
   password: string;
-  full_name: string;
   role?: UserRole;
 }
 
 export interface UserUpdate {
-  email?: string | null;
   full_name?: string | null;
   role?: UserRole | null;
   is_active?: boolean | null;

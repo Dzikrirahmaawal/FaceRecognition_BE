@@ -259,8 +259,8 @@ Matrix derived from `app/core/permissions.py`:
 | `attendance:correct` | yes | yes | no | no | no |
 | `visit:read` | yes | yes | yes | yes | yes |
 | `visit:write` | yes | yes | yes | no | no |
-| `employee:read` | yes | yes | yes | no | no |
-| `employee:write` | yes | yes | no | no | no |
+
+
 | `report:read` | yes | yes | no | no | yes |
 | `audit:read` | yes | yes | no | no | no |
 | `privacy:manage` | yes | yes | no | no | no |
@@ -413,10 +413,10 @@ is `null` on granted records.
 
 ```json
 // VisitCreate
-{ "visitor_id": "<uuid>", "purpose": "<optional ≤255>", "host_employee_id": "<optional uuid>" }
+{ "visitor_id": "<uuid>", "purpose": "<optional ≤255>",  }
 
 // VisitUpdate
-{ "purpose": "<optional ≤255>", "host_employee_id": "<optional uuid>" }
+{ "purpose": "<optional ≤255>",  }
 
 // VisitCancelRequest
 { "reason": "<optional ≤255>" }
@@ -427,10 +427,10 @@ is `null` on granted records.
   "visitor_id": "00000000-0000-0000-0000-000000000000",
   "visitor": { "id": "...", "visitor_code": "VIS-...", "full_name": "<name>", "company_name": null },
   "purpose": "<optional>",
-  "host_employee_id": null,
+
   "visit_status": "WAITING",
   "check_in_at": null,
-  "check_out_at": null,
+
   "created_at": "...",
   "updated_at": "..."
 }
@@ -621,7 +621,7 @@ Model weights and code are both Apache 2.0 licensed.
   "kiosk_id": "<optional uuid>",
   "visit_id": "<optional uuid>",
   "purpose": "<optional ≤255>",
-  "host_employee_id": "<optional uuid>",
+  ,
   "method": "MANUAL",
   "confidence_score": 0.95
 }
@@ -635,7 +635,7 @@ Model weights and code are both Apache 2.0 licensed.
   "event_timestamp": "...",
   "visit_status": "CHECKED_IN",
   "check_in_at": "...",
-  "check_out_at": null,
+
   "kiosk_id": null
 }
 ```
@@ -728,7 +728,7 @@ staff-only; kiosk tokens are rejected with `403 FORBIDDEN`.
   "active_visitors": 0,
   "visitors_currently_inside": 0,
   "today_check_ins": 0,
-  "today_check_outs": 0,
+
   "pending_visits": 0,
   "active_kiosks": 0,
   "generated_at": "...",
@@ -754,7 +754,7 @@ correction rows are excluded from counts.
   "date": "2026-11-11",
   "timezone": "Asia/Jakarta",
   "total_check_ins": 0,
-  "total_check_outs": 0,
+
   "rows": [ { "hour": 0, "check_ins": 0, "check_outs": 0 } ]
 }
 
@@ -764,7 +764,7 @@ correction rows are excluded from counts.
   "month": 11,
   "timezone": "Asia/Jakarta",
   "total_check_ins": 0,
-  "total_check_outs": 0,
+
   "rows": [ { "date": "2026-11-01", "check_ins": 0, "check_outs": 0 } ]
 }
 
@@ -873,10 +873,10 @@ list of violations in `details`). Duplicate username/email return
 | Method | Path | Auth | Permission | Params / body | Success |
 | --- | --- | --- | --- | --- | --- |
 | POST | `/employees` | Bearer | `employee:write` | `EmployeeCreate` | 201 |
-| GET | `/employees` | Bearer | `employee:read` | `page`, `page_size`, `search` (≤150), `is_active` | 200 + meta |
-| GET | `/employees/{employee_id}` | Bearer | `employee:read` | path UUID | 200 |
-| PUT | `/employees/{employee_id}` | Bearer | `employee:write` | `EmployeeUpdate` | 200 |
-| DELETE | `/employees/{employee_id}` | Bearer | `employee:write` | path UUID | 200 (soft deactivate) |
+
+
+
+
 
 ```json
 // EmployeeCreate
@@ -895,7 +895,7 @@ list of violations in `details`). Duplicate username/email return
 
 Business rules: unique `employee_code` (`409 EMPLOYEE_CODE_EXISTS`) and email
 (`409 EMPLOYEE_EMAIL_EXISTS`); emails are lowercased. Note that
-`employee:write` is required for `DELETE` (deactivation), unlike visitors
+
 which use `visitor:delete`.
 
 ### 18. Audit Logs (1)
@@ -975,7 +975,7 @@ audit export endpoint. There is no audit export endpoint.
   "ends_at": "...",
   "location": null,
   "total_guests": 0,
-  "checked_out": 0,
+
   "still_present": 0
 }
 ```
@@ -1000,7 +1000,7 @@ audit export endpoint. There is no audit export endpoint.
   "institution": null,
   "phone_number": null,
   "check_in_at": null,
-  "check_out_at": null
+
 }
 ```
 
@@ -1058,7 +1058,7 @@ audit export endpoint. There is no audit export endpoint.
   "event_id": "...",
   "date": "2026-11-24",
   "items": [
-    { "visitor_id": "...", "nik": "1234567890123456", "full_name": "Budi Santoso", "job_title": "Guest", "institution": "PT Telkom", "phone_number": "08123456789", "check_in_at": "2026-11-24T09:15:00+07:00", "check_out_at": "2026-11-24T17:00:00+07:00" }
+    { "visitor_id": "...", "nik": "1234567890123456", "full_name": "Budi Santoso", "job_title": "Guest", "institution": "PT Telkom",  "check_in_at": "2026-11-24T09:15:00+07:00",  }
   ],
   "total": 1,
   "page": 1,

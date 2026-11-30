@@ -16,8 +16,6 @@ from app.models.user import User
 from app.schemas.attendance import (
     AttendanceLogOut,
     CheckInRequest,
-    CheckOutRequest,
-    StaffCheckOutByVisitorRequest,
 )
 from app.schemas.common import pagination_meta, success_payload
 from app.services import attendance_service
@@ -40,39 +38,6 @@ def check_in(
         idempotency_key=idempotency_key,
     )
     return JSONResponse(status_code=status_code, content=jsonable_encoder(body))
-
-
-@router.post("/check-out")
-def check_out(
-    payload: CheckOutRequest,
-    idempotency_key: str | None = Header(default=None, alias="Idempotency-Key", max_length=128),
-    actor: Actor = Depends(require_actor(Permission.ATTENDANCE_WRITE)),
-    db: Session = Depends(get_db),
-):
-    status_code, body = attendance_service.check_out(
-        db,
-        data=payload,
-        actor=actor,
-        ip_address=actor.ip_address,
-        idempotency_key=idempotency_key,
-    )
-    return JSONResponse(status_code=status_code, content=jsonable_encoder(body))
-
-
-@router.post("/check-out/visitor")
-def staff_check_out_by_visitor(
-    payload: StaffCheckOutByVisitorRequest,
-    request: Request,
-    user: User = Depends(require_permissions(Permission.ATTENDANCE_WRITE)),
-    db: Session = Depends(get_db),
-):
-    return attendance_service.staff_check_out_by_visitor(
-        db,
-        visitor_id=payload.visitor_id,
-        event_id=payload.event_id,
-        actor=user,
-        ip_address=request.client.host if request.client else None,
-    )
 
 
 @router.get("")

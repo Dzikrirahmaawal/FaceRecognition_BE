@@ -149,7 +149,6 @@ def test_multiple_closed_visits_are_allowed(sql_engine):
                     visitor_id=visitor.id,
                     visit_status=VisitStatus.CHECKED_OUT,
                     check_in_at=utcnow(),
-                    check_out_at=utcnow(),
                     active_visit_key=None,
                 )
             )
@@ -286,7 +285,6 @@ def test_visitor_report_group_by_compatible_with_sqlserver(sql_engine):
                     visitor_id=with_visits_id,
                     visit_status=VisitStatus.CHECKED_OUT,
                     check_in_at=older,
-                    check_out_at=older,
                     active_visit_key=None,
                     created_at=older,
                     updated_at=older,
@@ -295,7 +293,6 @@ def test_visitor_report_group_by_compatible_with_sqlserver(sql_engine):
                     visitor_id=with_visits_id,
                     visit_status=VisitStatus.CHECKED_OUT,
                     check_in_at=newer,
-                    check_out_at=newer,
                     active_visit_key=None,
                     created_at=newer,
                     updated_at=newer,
@@ -368,7 +365,7 @@ def test_event_unique_key_length_and_event_day_check_out_allowed(sql_engine):
             visitor_id=visitor.id,
             visit_status=VisitStatus.CHECKED_OUT,
             check_in_at=now,
-            check_out_at=now,
+
             active_visit_key=None,
         )
         session.add(dup_visit)

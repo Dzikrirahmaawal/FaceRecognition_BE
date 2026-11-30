@@ -46,7 +46,6 @@ class FaceEnrollFormMeta(BaseModel):
     full_name: str | None = Field(default=None, max_length=150)
     identity_number: str | None = Field(default=None, max_length=64)
     company_name: str | None = Field(default=None, max_length=150)
-    phone_number: str | None = Field(default=None, max_length=30)
-    email: str | None = None
+    job_title: str | None = Field(default=None, max_length=150)
     consent_granted: bool = True
     consent_policy_version: str = "1.0"

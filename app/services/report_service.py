@@ -374,9 +374,7 @@ def event_guests(
             "full_name": visitor.full_name,
             "job_title": visitor.job_title,
             "institution": visitor.company_name,
-            "phone_number": visitor.phone_number,
             "check_in_at": log.event_timestamp,
-            "check_out_at": checkout_by_visitor.get(visitor.id),
         }
         for log, visitor in rows
     ]
@@ -430,9 +428,7 @@ def event_guests_all(db: Session, event_id: uuid.UUID, day: date) -> list[dict]:
             "full_name": visitor.full_name,
             "job_title": visitor.job_title,
             "institution": visitor.company_name,
-            "phone_number": visitor.phone_number,
             "check_in_at": log.event_timestamp,
-            "check_out_at": checkout_by_visitor.get(visitor.id),
         }
         for log, visitor in rows
     ]
@@ -521,11 +517,10 @@ def export_events_excel(db: Session, day: date, event_id: uuid.UUID | None) -> t
         guests = event_guests_all(db, event.id, day)
         sheet = workbook.create_sheet(_sanitize_sheet_name(event.name, taken))
         sheet.append(
-            ["No", "NIK", "Nama", "Jabatan", "Instansi", "No. Telepon", "Jam Masuk", "Jam Keluar"]
+            ["No", "NIK", "Nama", "Jabatan", "Instansi", "Jam Masuk"]
         )
         for index, guest in enumerate(guests, start=1):
             check_in_at = guest["check_in_at"]
-            check_out_at = guest["check_out_at"]
             sheet.append(
                 [
                     index,
@@ -533,9 +528,7 @@ def export_events_excel(db: Session, day: date, event_id: uuid.UUID | None) -> t
                     _guard_cell(guest["full_name"]),
                     _guard_cell(guest["job_title"] or ""),
                     _guard_cell(guest["institution"] or ""),
-                    _guard_cell(guest["phone_number"] or ""),
                     (check_in_at.strftime("%H:%M") + " WIB") if check_in_at else "",
-                    (check_out_at.strftime("%H:%M") + " WIB") if check_out_at else "",
                 ]
             )
 

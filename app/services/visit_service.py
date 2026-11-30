@@ -9,7 +9,6 @@ from app.core.exceptions import ConflictError, NotFoundError
 from app.models.enums import VisitStatus
 from app.models.user import User
 from app.models.visit import Visit
-from app.repositories import employees as employees_repo
 from app.repositories import visits as visits_repo
 from app.repositories.base import paginate
 from app.schemas.visit import VisitCreate, VisitUpdate
@@ -23,16 +22,6 @@ def get_or_404(db: Session, visit_id: uuid.UUID, for_update: bool = False) -> Vi
     return visit
 
 
-def _validate_host(db: Session, host_employee_id: uuid.UUID | None) -> None:
-    if host_employee_id is None:
-        return
-    employee = employees_repo.get(db, host_employee_id)
-    if employee is None:
-        raise NotFoundError("Host employee not found", error_code="HOST_EMPLOYEE_NOT_FOUND")
-    if not employee.is_active:
-        raise ConflictError("Host employee is inactive", error_code="HOST_EMPLOYEE_INACTIVE")
-
-
 def create_visit(
     db: Session,
     *,
@@ -43,7 +32,7 @@ def create_visit(
     visitor = visitor_service.get_or_404(db, data.visitor_id, for_update=True)
     if not visitor.is_active:
         raise ConflictError("Visitor is inactive", error_code="VISITOR_INACTIVE")
-    _validate_host(db, data.host_employee_id)
+
     active = visits_repo.get_active_for_visitor(db, visitor.id, for_update=True)
     if active is not None:
         raise ConflictError(
@@ -54,7 +43,7 @@ def create_visit(
     visit = Visit(
         visitor_id=visitor.id,
         purpose=data.purpose,
-        host_employee_id=data.host_employee_id,
+
         visit_status=VisitStatus.WAITING,
         active_visit_key=visitor.id,
     )
@@ -117,8 +106,6 @@ def update_visit(
     if visit.visit_status in {VisitStatus.CHECKED_OUT, VisitStatus.CANCELLED}:
         raise ConflictError("Closed visits cannot be edited", error_code="VISIT_NOT_EDITABLE")
     changes = data.model_dump(exclude_unset=True)
-    if "host_employee_id" in changes:
-        _validate_host(db, changes["host_employee_id"])
     for field, value in changes.items():
         setattr(visit, field, value)
     audit_service.record(

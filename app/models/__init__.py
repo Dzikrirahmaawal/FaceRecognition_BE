@@ -2,7 +2,6 @@ from app.models.attendance import AttendanceLog
 from app.models.audit import AuditLog
 from app.models.base import Base
 from app.models.consent import ConsentRecord
-from app.models.employee import Employee
 from app.models.enums import (
     AttendanceEventType,
     AttendanceMethod,
@@ -27,8 +26,6 @@ __all__ = [
     "Base",
     "ConsentRecord",
     "ConsentStatus",
-    "ConsentType",
-    "Employee",
     "Event",
     "FaceProfile",
     "IdempotencyRecord",

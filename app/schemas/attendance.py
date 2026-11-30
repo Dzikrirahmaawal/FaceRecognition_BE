@@ -16,15 +16,6 @@ class CheckInRequest(BaseModel):
     visit_id: uuid.UUID | None = None
     event_id: uuid.UUID | None = None
     purpose: str | None = Field(default=None, max_length=255)
-    host_employee_id: uuid.UUID | None = None
-    method: AttendanceMethod = AttendanceMethod.MANUAL
-    confidence_score: Decimal | None = Field(default=None, ge=0, le=1)
-
-
-class CheckOutRequest(BaseModel):
-    visitor_id: uuid.UUID
-    kiosk_id: uuid.UUID | None = None
-    visit_id: uuid.UUID | None = None
     method: AttendanceMethod = AttendanceMethod.MANUAL
     confidence_score: Decimal | None = Field(default=None, ge=0, le=1)
 
@@ -48,8 +39,3 @@ class AttendanceCorrectionRequest(BaseModel):
     corrected_event_type: AttendanceEventType
     corrected_timestamp: datetime
     reason: str = Field(min_length=3, max_length=255)
-
-
-class StaffCheckOutByVisitorRequest(BaseModel):
-    visitor_id: uuid.UUID
-    event_id: uuid.UUID | None = None

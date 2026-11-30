@@ -11,11 +11,6 @@ async def _attendance_fixture(client, staff_headers):
         headers=staff_headers,
         json={"visitor_id": visitor_id, "method": "FACE"},
     )
-    await client.post(
-        "/api/v1/attendance/check-out",
-        headers=staff_headers,
-        json={"visitor_id": visitor_id, "method": "FACE"},
-    )
     return visitor_id
 
 
@@ -27,7 +22,7 @@ async def test_dashboard_and_reports(client, staff_headers, admin_headers):
     data = dashboard.json()["data"]
     assert data["total_visitors"] == 1
     assert data["today_check_ins"] == 1
-    assert data["today_check_outs"] == 1
+    assert data["today_check_outs"] == 0
     assert data["timezone"] == "Asia/Jakarta"
 
     daily = await client.get("/api/v1/reports/attendance/daily", headers=admin_headers)
@@ -36,7 +31,7 @@ async def test_dashboard_and_reports(client, staff_headers, admin_headers):
 
     monthly = await client.get("/api/v1/reports/attendance/monthly", headers=admin_headers)
     assert monthly.status_code == 200
-    assert monthly.json()["data"]["total_check_outs"] == 1
+    assert monthly.json()["data"]["total_check_outs"] == 0
 
     visitors = await client.get("/api/v1/reports/visitors", headers=admin_headers)
     assert visitors.status_code == 200

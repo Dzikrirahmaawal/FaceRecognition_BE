@@ -125,8 +125,6 @@ def enroll(
     company_name: str | None,
     institution: str | None,
     job_title: str | None,
-    phone_number: str | None,
-    email: str | None,
     consent_granted: bool,
     consent_policy_version: str,
     replace_existing: bool,
@@ -146,8 +144,6 @@ def enroll(
             missing.append("full_name")
         if nik is not None and str(nik).strip() == "":
             missing.append("nik")
-        if phone_number is not None and str(phone_number).strip() == "":
-            missing.append("phone_number")
         if job_title is not None and str(job_title).strip() == "":
             missing.append("job_title")
         if institution is not None and str(institution).strip() == "":
@@ -192,10 +188,6 @@ def enroll(
             changes["company_name"] = institution
         if job_title is not None:
             changes["job_title"] = job_title
-        if phone_number is not None:
-            changes["phone_number"] = phone_number
-        if email is not None:
-            changes["email"] = str(email).lower()
         for field, value in changes.items():
             setattr(visitor, field, value)
         existing = visitors_repo.get_active_profile_for_visitor(db, visitor.id)
@@ -220,11 +212,9 @@ def enroll(
         visitor = visitor_service.create_visitor(
             db,
             data=VisitorCreate(
-                full_name=full_name.strip(),
+                full_name=full_name.strip() if full_name else None,
                 identity_number=effective_identity_number,
                 company_name=institution,
-                phone_number=phone_number,
-                email=email,
                 job_title=job_title,
             ),
             actor=actor.user if actor else None,
