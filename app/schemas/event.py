@@ -17,7 +17,8 @@ class EventBase(BaseModel):
 
 
 class EventCreate(EventBase):
-    pass
+    room_id: str | None = Field(default=None, max_length=36)
+    external_event_id: str | None = Field(default=None, max_length=255)
 
 
 class EventUpdate(BaseModel):
@@ -41,6 +42,8 @@ class EventOut(ORMModel):
     created_at: datetime
     updated_at: datetime
     deleted_at: datetime | None = None
+    room_id: str | None = None
+    external_event_id: str | None = None
 
 
 class EventAvailableOut(EventOut):

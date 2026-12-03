@@ -29,6 +29,43 @@ def create_event(
     actor: User,
     ip_address: str | None,
 ) -> Event:
+    external_id = data.external_event_id
+    existing = (
+        db.query(Event).filter(Event.external_event_id == external_id).first()
+        if external_id
+        else None
+    )
+
+    if existing is not None:
+        changes = data.model_dump(exclude_unset=True)
+        starts_at = changes.get("starts_at", existing.starts_at)
+        ends_at = changes.get("ends_at", existing.ends_at)
+        if ends_at <= starts_at:
+            raise ValidationAppError(
+                "ends_at must be after starts_at", error_code="ENDS_AT_MUST_BE_AFTER_STARTS_AT"
+            )
+        for field, value in changes.items():
+            setattr(existing, field, value)
+        existing.updated_at = utcnow()
+        if data.room_id is not None:
+            existing.room_id = data.room_id
+        try:
+            db.commit()
+        except IntegrityError as exc:
+            db.rollback()
+            raise ConflictError("Event update violates a constraint", error_code="EVENT_CONFLICT") from exc
+        audit_service.record(
+            db,
+            action="EVENT_UPDATED",
+            entity_type="event",
+            entity_id=existing.id,
+            description=f'Event "{existing.name}" synced from portal (external_id: {external_id})',
+            user_id=actor.id,
+            ip_address=ip_address,
+        )
+        db.refresh(existing)
+        return existing
+
     if data.ends_at <= data.starts_at:
         raise ValidationAppError(
             "ends_at must be after starts_at", error_code="ENDS_AT_MUST_BE_AFTER_STARTS_AT"
@@ -41,6 +78,8 @@ def create_event(
         ends_at=data.ends_at,
         is_active=True,
         created_by=actor.id,
+        room_id=data.room_id,
+        external_event_id=data.external_event_id,
     )
     events_repo.add(db, event)
     try:

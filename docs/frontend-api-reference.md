@@ -16,9 +16,9 @@ today, including the current reporting implementation.
 - IDs: UUID strings
 - Report date boundaries use the configured business timezone (`Asia/Jakarta`)
 - Live OpenAPI version: 3.1.0, **58 operations across 43 paths**
-- Migration chain: base → 0001_initial_schema → 0002_user_biometric_profiles → 0003_events_and_event_attendance
+- Migration chain: base → 0001_initial_schema → 0002_user_biometric_profiles → 0003_events_and_event_attendance → 0007_add_rooms_and_event_room → 0008_add_external_id_unique_constraints
 - Alembic version in production database: 0002_user_biometric_profiles
-- Frontend events API: 8 endpoints (GET /api/v1/events, POST /api/v1/events, GET /api/v1/events/{id}, PATCH /api/v1/events/{id}, PUT /api/v1/events/{id}, DELETE /api/v1/events/{id}, GET /api/v1/events/available)
+- Frontend events API: 8 endpoints (GET /api/v1/events, POST /api/v1/events, GET /api/v1/events/{id}, PATCH /api/v1/events/{id}, PUT /api/v1/events/{id}, DELETE /api/v1/events/{id}, GET /api/v1/events/available). Events now include `room_id` (FK → rooms) and optional `external_event_id` for cross-system identification.
 
 > Security note: OpenAPI marks only `HTTPBearer` as a security scheme. Face,
 > attendance check-in/check-out, and attendance correction use a custom
@@ -55,7 +55,9 @@ are accepted by bearer-protected endpoints.
 
 1. A SUPER_ADMIN creates a kiosk via `POST /api/v1/kiosks`.
 2. The response contains `data.device_token` exactly once (format
-   `kiosk_<random>`). Store it on the device.
+   `kiosk_<random>`) and optionally `room_id` for server-side room assignment.
+   Store the device_token on the device. If room_id is provided, the kiosk
+   is assigned to that room for check-in/out routing.
 3. Send `X-Kiosk-Token: <device_token>` (do not also send a bearer token — the
    kiosk header takes priority over `Authorization` when both are present).
 4. Kiosk tokens are accepted **only** by:
@@ -71,7 +73,21 @@ are accepted by bearer-protected endpoints.
 6. Attendance correction is staff-only (`allow_kiosk=False`). Face profile
    deletion and all list/CRUD endpoints require a staff JWT.
 7. `last_seen_at` is refreshed (at most once per 60 s) on any kiosk-authenticated
-   request; there is no explicit heartbeat endpoint.
+    request; there is no explicit heartbeat endpoint.
+
+### Rooms
+
+| Need | Endpoint | Auth |
+| --- | --- | --- |
+| List rooms | `GET /api/v1/rooms` | `kiosk:read` or staff JWT |
+| Get room | `GET /api/v1/rooms/{room_id}` | `kiosk:read` or staff JWT |
+| Create room | `POST /api/v1/rooms` | `kiosk:manage` or staff JWT |
+| Update room | `PATCH /api/v1/rooms/{room_id}` | `kiosk:manage` or staff JWT |
+| Deactivate room | `DELETE /api/v1/rooms/{room_id}` | `kiosk:manage` or staff JWT |
+
+Room model: `id`, `name` (unique), `external_room_id` (optional, cross-system ID),
+`is_active`, `created_at`, `updated_at`. Filtered unique index on
+`external_room_id` when non-NULL.
 
 ### Unsupported Endpoints
 
@@ -957,6 +973,8 @@ audit export endpoint. There is no audit export endpoint.
   "starts_at": "...",
   "ends_at": "...",
   "is_active": true,
+  "room_id": null,
+  "external_event_id": null,
   "created_by": null,
   "created_at": "...",
   "updated_at": "...",
@@ -971,7 +989,9 @@ audit export endpoint. There is no audit export endpoint.
   "name": "...",
   "starts_at": "...",
   "ends_at": "...",
-  "location": null
+  "location": null,
+  "room_id": null,
+  "external_event_id": null
 }
 ```
 

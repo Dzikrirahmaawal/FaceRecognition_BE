@@ -5,7 +5,7 @@ Scope: what a Vue.js (or any SPA) frontend can consume today, in what order,
 and what is missing. No backend or database changes are proposed here.
 
 Regenerated on 2026-11-11 from the current backend source and live OpenAPI
-(58 operations / 43 paths). Migration chain: base → 0001_initial_schema → 0002_user_biometric_profiles → 0003_events_and_event_attendance. Supersedes earlier revisions.
+(58 operations / 43 paths). Migration chain: base → 0001_initial_schema → 0002_user_biometric_profiles → 0003_events_and_event_attendance → 0007_add_rooms_and_event_room → 0008_add_external_id_unique_constraints. Supersedes earlier revisions.
 
 ## Readiness summary
 
@@ -313,7 +313,7 @@ These are not present in the backend today. Do not build UI that assumes them.
 7. **Self-service profile/password change** — no `/auth/me` update or
    change-password endpoint; admins use `PATCH /admin/users/{id}`.
 8. **Visit convenience routes** — the frontend manages visit creation under `/attendance`.
-   `/attendance`; there are no `/visits/{id}/check-in` routes.
+   there are no `/visits/{id}/check-in` routes.
 9. **Cancel a visit** — the frontend can cancel any visit.
 10. **"Currently inside" dedicated endpoint** — use
     `GET /visits?status=CHECKED_IN` or dashboard counters.
@@ -332,6 +332,11 @@ These are not present in the backend today. Do not build UI that assumes them.
     authenticated kiosk calls; there is no explicit heartbeat.
 20. **Attendance correction of event type** — append-only timestamp corrections
     only (`UNSUPPORTED_CORRECTION`).
+21. **Room/event/kiosk seeding** — no endpoint to pre-populate rooms or assign
+    kiosks to rooms; database must be seeded out of band.
+22. **External identifier validation** — `external_room_id` and `external_event_id`
+    are optional on create; the frontend should not assume they are always populated.
+23. **Room capacity tracking** — rooms have no capacity field or enforcement.
 
 ## Verified vs unverified in this task
 
@@ -341,6 +346,33 @@ These are not present in the backend today. Do not build UI that assumes them.
   reporting behavior, and the SQL Server `visitor_report` fix.
 - Not verified live: authenticated reads/writes and any mutation, because no
   credentials were used and destructive operations are out of scope.
+
+## Room and event modeling (new)
+
+- **Rooms**: `GET /api/v1/rooms`, `GET /api/v1/rooms/{room_id}` — create and manage physical/event rooms. Each room has a unique `name` and optional `external_room_id` for cross-system identification. Filtered unique index ensures no two rooms share the same `external_room_id` when non-NULL.
+- **Events**: `POST /api/v1/events`, `GET /api/v1/events`, `GET /api/v1/events/{event_id}`, `PATCH /api/v1/events/{event_id}` — events now reference a `room_id` (FK → rooms) and have an optional `external_event_id` for cross-system identification. Filtered unique index on `external_event_id` prevents duplicates when non-NULL.
+- **Kiosk room assignment**: `PATCH /api/v1/kiosks/{kiosk_id}/status` — kiosks can be assigned to a `room_id` for server-side room assignment during check-in/out. Each kiosk belongs to one room.
+
+Kiosk check-in flows use the assigned `room_id` to determine which event/room the visitor is checking into. The `available_events` endpoint returns events that are active today and associated with the kiosk's room.
+
+## Kiosk vs admin (staff) token usage
+
+| Capability | Staff JWT | `X-Kiosk-Token` |
+| --- | --- | --- |
+| Face enroll | yes (`face:enroll`) | yes |
+| Face identify | yes (`face:identify`) | yes |
+| Face verify | yes (`face:verify`) | yes |
+| Liveness | yes (`face:identify`) | yes |
+| Attendance check-in | yes (`attendance:write`) | yes (with kiosk token) |
+| Kiosk room assignment | `kiosk:manage` | — |
+| Visitors / visits / reports / kiosks / admin | yes (role-dependent) | no |
+
+Implement two separate API clients:
+
+- **Staff client**: bearer interceptor, refresh, role-aware navigation.
+- **Kiosk client**: static kiosk token header, camera capture, retry with idempotency keys, no login UI.
+
+Never send both `Authorization` and `X-Kiosk-Token` on the same request: the backend treats the kiosk header as authoritative.
 
 ## Administrator/User Biometric Authentication
 

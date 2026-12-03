@@ -9,6 +9,7 @@ from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.core.types import GUID, utcnow
 from app.models.base import Base, TimestampMixin
+from app.models.room import Room
 
 if TYPE_CHECKING:
     from app.models.attendance import AttendanceLog
@@ -35,9 +36,20 @@ class Event(TimestampMixin, Base):
         GUID(), ForeignKey("users.id", ondelete="SET NULL"), nullable=True
     )
     deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    room_id: Mapped[uuid.UUID | None] = mapped_column(
+        GUID(),
+        ForeignKey("rooms.id", ondelete="SET NULL"),
+        nullable=True,
+    )
+    external_event_id: Mapped[str | None] = mapped_column(
+        Unicode(255), nullable=True
+    )
 
     creator: Mapped["User | None"] = relationship(
         foreign_keys=[created_by], lazy="noload"
+    )
+    room: Mapped["Room | None"] = relationship(
+        foreign_keys=[room_id], lazy="noload"
     )
     attendance_logs: Mapped[list["AttendanceLog"]] = relationship(
         back_populates="event", lazy="noload"
