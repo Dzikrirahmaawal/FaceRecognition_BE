@@ -1,6 +1,6 @@
 /**
  * TypeScript types derived from the current backend Pydantic schemas and the
- * live OpenAPI document (`GET /openapi.json`, OpenAPI 3.1.0) on 2026-11-11.
+ * live OpenAPI document (`GET /openapi.json`, OpenAPI 3.1.0) on 2026-12-03.
  *
  * Conventions:
  * - UUIDs are strings.
@@ -49,48 +49,77 @@ export type ReportType = "daily" | "monthly" | "visitors";
 
 export type ReportFormat = "csv" | "xlsx";
 
-/**
- * Event types.
- */
-export type EventStatus = "active" | "inactive" | "deleted";
+/* -------------------------------------------------------------------------- */
+/* Room                                                                       */
+/* -------------------------------------------------------------------------- */
+
+export type RoomCreate = {
+  name: string;
+  description?: string | null;
+};
+
+export type RoomUpdate = {
+  name?: string | null;
+  description?: string | null;
+  is_active?: boolean | null;
+};
+
+export type RoomOut = {
+  id: string;
+  name: string;
+  external_room_id?: string | null;
+  is_active: boolean;
+  created_at: string;
+  updated_at: string;
+  deleted_at?: string | null;
+};
+
+export type RoomListItem = {
+  id: string;
+  name: string;
+  is_active: boolean;
+  external_room_id?: string | null;
+};
+
+/* -------------------------------------------------------------------------- */
+/* Event                                                                      */
+/* -------------------------------------------------------------------------- */
 
 export type EventCreate = {
   name: string;
-  description?: string;
-  location?: string;
+  description?: string | null;
+  location?: string | null;
   starts_at: string;
   ends_at: string;
-  room_id?: string;
-  external_event_id?: string;
+  room_id?: string | null;
+  external_event_id?: string | null;
 };
 
 export type EventOut = {
   id: string;
   name: string;
-  description?: string;
-  location?: string;
+  description?: string | null;
+  location?: string | null;
   starts_at: string;
   ends_at: string;
   is_active: boolean;
-  room_id?: string;
-  external_event_id?: string;
-  created_by?: string;
+  room_id?: string | null;
+  external_event_id?: string | null;
+  created_by?: string | null;
   created_at: string;
   updated_at: string;
-  deleted_at?: string;
+  deleted_at?: string | null;
 };
 
 export type EventAvailableOut = EventOut;
 
-/**
- * Summary row for per-event attendance.
- */
+/** Summary row for per-event attendance. */
 export type EventSummaryRow = {
   event_id: string;
   name: string;
   starts_at: string;
   ends_at: string;
-  location?: string;
+  location?: string | null;
   total_guests: number;
   checked_out: number;
   still_present: number;
@@ -107,12 +136,11 @@ export type EventsSummaryOut = {
 /** Row for a single event's guests. */
 export type EventGuestRow = {
   visitor_id: string;
-  nik?: string;
-  job_title?: string;
-  institution?: string;
+  nik?: string | null;
+  job_title?: string | null;
+  institution?: string | null;
 
-  check_in_at?: string;
-
+  check_in_at?: string | null;
 };
 
 /** Paginated list of event guests. */
@@ -126,10 +154,458 @@ export type EventGuestsOut = {
   total_pages: number;
 };
 
-/**
- * Error codes currently emitted by the backend. Grouped by the HTTP status the
- * backend uses; some codes can appear with more than one status (noted).
- */
+/* -------------------------------------------------------------------------- */
+/* Summary row for daily attendance.                                          */
+/* -------------------------------------------------------------------------- */
+
+export type DailyAttendanceRow = {
+  hour: number;
+  check_ins: number;
+  check_outs: number;
+};
+
+/** Daily report output. */
+export type DailyReportOut = {
+  /** `YYYY-MM-DD` in the business timezone. */
+  date: string;
+  timezone: string;
+  total_check_ins: number;
+  total_check_outs: number;
+  rows: DailyAttendanceRow[];
+};
+
+/** Monthly report row. */
+export type MonthlyAttendanceRow = {
+  /** `YYYY-MM-DD` in the business timezone. */
+  date: string;
+  check_ins: number;
+  check_outs: number;
+};
+
+/** Monthly report output. */
+export type MonthlyReportOut = {
+  year: number;
+  month: number;
+  timezone: string;
+  total_check_ins: number;
+  total_check_outs: number;
+  rows: MonthlyAttendanceRow[];
+};
+
+/** Row for a single visitor report. */
+export type VisitorReportRow = {
+  visitor_id: string;
+  visitor_code: string;
+  company_name?: string | null;
+  visit_count: number;
+  last_visit_at?: string | null;
+};
+
+/** Visitor report output. */
+export type VisitorReportOut = {
+  items: VisitorReportRow[];
+  total: number;
+};
+
+/* -------------------------------------------------------------------------- */
+/* Query parameters                                                           */
+/* -------------------------------------------------------------------------- */
+
+export type DailyReportQuery = {
+  date?: string;
+};
+
+export type MonthlyReportQuery = {
+  year?: number;
+  month?: number;
+};
+
+export type VisitorReportQuery = {
+  search?: string;
+  /** 1..2000, default 500. */
+  limit?: number;
+};
+
+export type ReportExportQuery = {
+  report_type?: ReportType;
+  format?: ReportFormat;
+  date_from?: string;
+  date_to?: string;
+  year?: number;
+  month?: number;
+};
+
+/* -------------------------------------------------------------------------- */
+/* Authentication                                                             */
+/* -------------------------------------------------------------------------- */
+
+export interface LoginRequest {
+  /** Accepts either the username or the email address. */
+  username: string;
+  password: string;
+}
+
+export interface RefreshRequest {
+  refresh_token: string;
+}
+
+export interface LogoutRequest {
+  refresh_token?: string | null;
+  all_devices?: boolean;
+}
+
+export interface UserOut {
+  id: string;
+  username: string;
+  email: string;
+  role: UserRole;
+  is_active: boolean;
+  last_login_at: string | null;
+  created_at: string;
+}
+
+/** Token pair returned by login/refresh. */
+export interface TokenPair {
+  access_token: string;
+  refresh_token: string;
+  token_type: string;
+  /** Access-token lifetime in seconds (default 900). */
+  expires_in: number;
+}
+
+/** Login data returned by `POST /api/v1/auth/login`. */
+export interface LoginData {
+  user: UserOut;
+  tokens: TokenPair;
+}
+
+/** Login response shape. */
+export type LoginResponse = /* import ./common */ {
+  success: true;
+  message: string;
+  data: LoginData;
+} | /* import ./common */ {
+  success: false;
+  message: string;
+  error_code: ApiErrorCode;
+  details: unknown;
+};
+
+/* -------------------------------------------------------------------------- */
+/* Health                                                                     */
+/* -------------------------------------------------------------------------- */
+
+export interface HealthData {
+  status: string;
+  app: string;
+  version: string;
+  environment: string;
+  timestamp: string;
+}
+
+/** `/ready` returns 503 with this body when `ready` is false. */
+export type ReadyResponse = /* import ./common */ {
+  success: true;
+  checks: {
+    database: { ok: boolean; error?: string };
+    face_provider?: { ok: boolean; name?: string; model_version?: string; error?: string };
+    liveness_provider?: { ok: boolean; disabled?: boolean; error?: string };
+  };
+  timestamp: string;
+};
+
+/* -------------------------------------------------------------------------- */
+/* Visitors                                                                   */
+/* -------------------------------------------------------------------------- */
+
+export interface VisitorCreate {
+  full_name: string;
+  identity_number?: string | null;
+  company_name?: string | null;
+  job_title?: string | null;
+  department?: string | null;
+}
+
+export interface VisitorUpdate {
+  full_name?: string | null;
+  identity_number?: string | null;
+  company_name?: string | null;
+  job_title?: string | null;
+  is_active?: boolean | null;
+  department?: string | null;
+  photo_url?: string | null;
+}
+
+export interface VisitorSummary {
+  id: string;
+  visitor_code: string;
+  full_name: string;
+  company_name?: string | null;
+}
+
+export interface VisitorOut {
+  id: string;
+  visitor_code: string;
+  full_name: string;
+  identity_number?: string | null;
+  company_name?: string | null;
+  job_title?: string | null;
+  department?: string | null;
+  is_active: boolean;
+  has_active_face_profile: boolean;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface VisitorListQuery {
+  page?: number;
+  page_size?: number;
+  search?: string;
+  is_active?: boolean;
+}
+
+/* -------------------------------------------------------------------------- */
+/* Face profile                                                               */
+/* -------------------------------------------------------------------------- */
+
+export interface FaceProfileOut {
+  id: string;
+  visitor_id: string;
+  model_version: string;
+  embedding_version: string;
+  is_active: boolean;
+  enrolled_at: string;
+  updated_at: string;
+  deleted_at?: string | null;
+}
+
+/* -------------------------------------------------------------------------- */
+/* Consent / privacy                                                          */
+/* -------------------------------------------------------------------------- */
+
+export interface ConsentWithdrawRequest {
+  reason?: string | null;
+  policy_version?: string | null;
+}
+
+export interface BiometricDeleteRequest {
+  reason: string;
+  delete_face_profiles?: boolean;
+}
+
+export interface ConsentRecordOut {
+  id: string;
+  consent_type: ConsentType;
+  policy_version: string;
+  consent_status: ConsentStatus;
+  consented_at?: string | null;
+  withdrawn_at?: string | null;
+  recorded_by?: string | null;
+  created_at: string;
+}
+
+/* -------------------------------------------------------------------------- */
+/* Visits                                                                     */
+/* -------------------------------------------------------------------------- */
+
+export interface VisitCreate {
+  visitor_id: string;
+  purpose?: string | null;
+}
+
+export interface VisitUpdate {
+  purpose?: string | null;
+}
+
+export interface VisitCancelRequest {
+  reason?: string | null;
+}
+
+export interface VisitOut {
+  id: string;
+  visitor_id: string;
+  visitor: VisitorSummary | null;
+  purpose?: string | null;
+  visit_status: VisitStatus;
+  check_in_at?: string | null;
+  check_out_at?: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface VisitListQuery {
+  page?: number;
+  page_size?: number;
+  visitor_id?: string;
+  status?: VisitStatus;
+  date_from?: string;
+  date_to?: string;
+  search?: string;
+}
+
+/* -------------------------------------------------------------------------- */
+/* Attendance                                                                 */
+/* -------------------------------------------------------------------------- */
+
+export interface CheckInRequest {
+  visitor_id: string;
+  kiosk_id?: string | null;
+  visit_id?: string | null;
+  purpose?: string | null;
+
+  method?: AttendanceMethod;
+  /** Decimal between 0 and 1; accepted as a number or numeric string. */
+  confidence_score?: number | string | null;
+}
+
+export interface CheckOutRequest {
+  visitor_id: string;
+  kiosk_id?: string | null;
+  visit_id?: string | null;
+  method?: AttendanceMethod;
+  /** Decimal between 0 and 1; accepted as a number or numeric string. */
+  confidence_score?: number | string | null;
+}
+
+/** Check-in / check-out response data (no confidence score included). */
+export interface AttendanceActionData {
+  attendance_id: string;
+  visit_id: string;
+  visitor: VisitorSummary;
+  event_type: AttendanceEventType;
+  event_timestamp: string;
+  visit_status: VisitStatus;
+  check_in_at?: string | null;
+  check_out_at?: string | null;
+  kiosk_id: string | null;
+}
+
+/** AttendanceLogOut: confidence_score is a string (Pydantic JSON mode). */
+export interface AttendanceLogOut {
+  id: string;
+  visit_id: string;
+  visitor_id: string;
+  event_type: AttendanceEventType;
+  event_timestamp: string;
+  kiosk_id?: string | null;
+  confidence_score: string | null;
+  is_correction: boolean;
+  correction_of_id?: string | null;
+  correction_reason?: string | null;
+  created_at: string;
+}
+
+export interface AttendanceListQuery {
+  page?: number;
+  page_size?: number;
+  visitor_id?: string;
+  event_type?: AttendanceEventType;
+  date_from?: string;
+  date_to?: string;
+  kiosk_id?: string;
+}
+
+export interface AttendanceCorrectionRequest {
+  corrected_event_type: AttendanceEventType;
+  corrected_timestamp: string;
+  reason: string;
+}
+
+/* -------------------------------------------------------------------------- */
+/* Face recognition                                                           */
+/* -------------------------------------------------------------------------- */
+
+/** Multipart fields for POST /face/enroll (field name `image` is the file). */
+export interface FaceEnrollFormMeta {
+  visitor_id?: string | null;
+  full_name?: string | null;
+  nik?: string | null;
+  identity_number?: string | null;
+  company_name?: string | null;
+  institution?: string | null;
+  job_title?: string | null;
+  department?: string | null;
+  consent_granted?: boolean;
+  consent_policy_version?: string;
+  replace_existing?: boolean;
+}
+
+export interface FaceEnrollResult {
+  visitor: VisitorSummary;
+  profile_id: string;
+  model_version: string;
+  embedding_version: string;
+  consent_recorded: boolean;
+  duplicate_review: boolean;
+}
+
+/** `confidence` is a number here (jsonable_encoder). */
+export interface FaceIdentifyResult {
+  match_status: MatchStatus;
+  visitor: VisitorSummary | null;
+  confidence?: number | null;
+  review_required: boolean;
+  active_visit_id?: string | null;
+  active_visit_status?: string | null;
+}
+
+export interface FaceVerifyResult {
+  matched: boolean;
+  confidence: number;
+  visitor_id: string;
+}
+
+/** Liveness result. */
+export interface LivenessResult {
+  passed: boolean;
+  score?: number | null;
+  provider: string;
+}
+
+/* -------------------------------------------------------------------------- */
+/* Reports                                                                    */
+/* -------------------------------------------------------------------------- */
+
+export interface DashboardOut {
+  total_visitors: number;
+  active_visitors: number;
+  visitors_currently_inside: number;
+  today_check_ins: number;
+  today_check_outs: number;
+  pending_visits: number;
+  active_kiosks: number;
+  generated_at: string;
+  timezone: string;
+}
+
+export interface DailyReportQuery {
+  date?: string;
+}
+
+export interface MonthlyReportQuery {
+  year?: number;
+  month?: number;
+}
+
+export interface VisitorReportQuery {
+  search?: string;
+  /** 1..2000, default 500. */
+  limit?: number;
+}
+
+export interface ReportExportQuery {
+  report_type?: ReportType;
+  format?: ReportFormat;
+  date_from?: string;
+  date_to?: string;
+  year?: number;
+  month?: number;
+}
+
+/* -------------------------------------------------------------------------- */
+/* Error codes                                                                */
+/* -------------------------------------------------------------------------- */
+
 export type ApiErrorCode =
   // 400
   | "BAD_REQUEST"
@@ -221,579 +697,17 @@ export type ApiErrorCode =
   | "HTTP_405";
 
 /* -------------------------------------------------------------------------- */
-/* Envelope                                                                   */
-/* -------------------------------------------------------------------------- */
-
-export interface PaginationMeta {
-  page: number;
-  page_size: number;
-  total: number;
-  total_pages: number;
-}
-
-export interface ApiSuccess<T> {
-  success: true;
-  message: string;
-  data: T;
-  meta: PaginationMeta | null;
-}
-
-export interface ApiValidationDetail {
-  location: string;
-  message: string;
-  type: string;
-}
-
-export interface ApiError {
-  success: false;
-  message: string;
-  error_code: ApiErrorCode;
-  details: unknown;
-}
-
-export type ApiResponse<T> = ApiSuccess<T> | ApiError;
-
-export interface PaginatedSuccess<T> {
-  success: true;
-  message: string;
-  data: T[];
-  meta: PaginationMeta;
-}
-
-export type PaginatedResponse<T> = PaginatedSuccess<T> | ApiError;
-
-/* -------------------------------------------------------------------------- */
-/* Authentication                                                             */
-/* -------------------------------------------------------------------------- */
-
-export interface LoginRequest {
-  /** Accepts either the username or the email address. */
-  username: string;
-  password: string;
-}
-
-export interface RefreshRequest {
-  refresh_token: string;
-}
-
-export interface LogoutRequest {
-  refresh_token?: string | null;
-  all_devices?: boolean;
-}
-
-export interface UserOut {
-  id: string;
-  username: string;
-  email: string;
-  role: UserRole;
-  is_active: boolean;
-  last_login_at: string | null;
-  created_at: string;
-}
-
-export interface TokenPair {
-  access_token: string;
-  refresh_token: string;
-  token_type: string;
-  /** Access-token lifetime in seconds (default 900). */
-  expires_in: number;
-}
-
-export interface LoginData {
-  user: UserOut;
-  tokens: TokenPair;
-}
-
-export type LoginResponse = ApiSuccess<LoginData>;
-
-/* -------------------------------------------------------------------------- */
-/* Health                                                                     */
-/* -------------------------------------------------------------------------- */
-
-export interface HealthData {
-  status: string;
-  app: string;
-  version: string;
-  environment: string;
-  timestamp: string;
-}
-
-export interface ReadyDatabaseCheck {
-  ok: boolean;
-  error?: string;
-}
-
-export interface ReadyFaceProviderCheck {
-  ok: boolean;
-  name?: string;
-  model_version?: string;
-  error?: string;
-}
-
-export interface ReadyLivenessProviderCheck {
-  ok: boolean;
-  name?: string;
-  disabled?: boolean;
-  error?: string;
-}
-
-export interface ReadyChecks {
-  database: ReadyDatabaseCheck;
-  face_provider: ReadyFaceProviderCheck;
-  liveness_provider: ReadyLivenessProviderCheck;
-}
-
-export interface ReadyData {
-  ready: boolean;
-  checks: ReadyChecks;
-  timestamp: string;
-}
-
-/** `/ready` returns 503 with this body when `ready` is false. */
-export type ReadyResponse = ApiSuccess<ReadyData>;
-
-/* -------------------------------------------------------------------------- */
-/* Visitors                                                                   */
-/* -------------------------------------------------------------------------- */
-
-export interface VisitorCreate {
-  identity_number?: string | null;
-  company_name?: string | null;
-  job_title?: string | null;
-  department?: string | null;
-}
-
-export interface VisitorUpdate {
-  full_name?: string | null;
-  identity_number?: string | null;
-  company_name?: string | null;
-  job_title?: string | null;
-  is_active?: boolean | null;
-  department?: string | null;
-}
-
-export interface VisitorSummary {
-  id: string;
-  visitor_code: string;
-  company_name: string | null;
-}
-
-export interface VisitorOut {
-  id: string;
-  visitor_code: string;
-  identity_number: string | null;
-  company_name: string | null;
-  job_title: string | null;
-  department: string | null;
-  is_active: boolean;
-  has_active_face_profile: boolean;
-  created_at: string;
-  updated_at: string;
-}
-
-export interface VisitorListQuery {
-  page?: number;
-  page_size?: number;
-  search?: string;
-  is_active?: boolean;
-}
-
-export interface FaceProfileOut {
-  id: string;
-  visitor_id: string;
-  model_version: string;
-  embedding_version: string;
-  is_active: boolean;
-  enrolled_at: string;
-  updated_at: string;
-  deleted_at: string | null;
-}
-
-/* -------------------------------------------------------------------------- */
-/* Consent / privacy                                                          */
-/* -------------------------------------------------------------------------- */
-
-export interface ConsentWithdrawRequest {
-  reason?: string | null;
-  policy_version?: string | null;
-}
-
-export interface BiometricDeleteRequest {
-  reason: string;
-  delete_face_profiles?: boolean;
-}
-
-export interface ConsentRecordOut {
-  id: string;
-  consent_type: ConsentType;
-  policy_version: string;
-  consent_status: ConsentStatus;
-  consented_at: string | null;
-  withdrawn_at: string | null;
-  recorded_by: string | null;
-  created_at: string;
-}
-
-/* -------------------------------------------------------------------------- */
-/* Visits                                                                     */
-/* -------------------------------------------------------------------------- */
-
-export interface VisitCreate {
-  visitor_id: string;
-  purpose?: string | null;
-
-}
-
-export interface VisitUpdate {
-  purpose?: string | null;
-
-}
-
-export interface VisitCancelRequest {
-  reason?: string | null;
-}
-
-export interface VisitOut {
-  id: string;
-  visitor_id: string;
-  visitor: VisitorSummary | null;
-  purpose: string | null;
-  visit_status: VisitStatus;
-  check_in_at: string | null;
-  event_id?: string;
-  event_name?: string;
-  check_out_at: string | null;
-  created_at: string;
-  updated_at: string;
-}
-
-export interface VisitListQuery {
-  page?: number;
-  page_size?: number;
-  visitor_id?: string;
-  status?: VisitStatus;
-  date_from?: string;
-  date_to?: string;
-  search?: string;
-}
-
-/* -------------------------------------------------------------------------- */
-/* -------------------------------------------------------------------------- */
-
-export interface EmployeeCreate {
-}
-
-  page?: number;
-  page_size?: number;
-  search?: string;
-  is_active?: boolean;
-}
-
-/* -------------------------------------------------------------------------- */
-/* Kiosks                                                                     */
-/* -------------------------------------------------------------------------- */
-
-export interface KioskCreate {
-  kiosk_code: string;
-  device_name: string;
-  location?: string | null;
-}
-
-export interface KioskStatusUpdate {
-  is_active: boolean;
-}
-
-export interface KioskOut {
-  id: string;
-  kiosk_code: string;
-  device_name: string;
-  location: string | null;
-  is_active: boolean;
-  last_seen_at: string | null;
-  room_id?: string;
-  created_at: string;
-  updated_at: string;
-}
-
-/** Returned only once, from POST /kiosks. Store securely on the kiosk. */
-export interface KioskCreated extends KioskOut {
-  device_token: string;
-}
-
-export interface KioskListQuery {
-  page?: number;
-  page_size?: number;
-  is_active?: boolean;
-}
-
-/* -------------------------------------------------------------------------- */
-/* Attendance                                                                 */
-/* -------------------------------------------------------------------------- */
-
-export interface CheckInRequest {
-  visitor_id: string;
-  kiosk_id?: string | null;
-  visit_id?: string | null;
-  purpose?: string | null;
-
-  method?: AttendanceMethod;
-  /** Decimal between 0 and 1; accepted as a number or numeric string. */
-  confidence_score?: number | string | null;
-}
-
-export interface CheckOutRequest {
-  visitor_id: string;
-  kiosk_id?: string | null;
-  visit_id?: string | null;
-  method?: AttendanceMethod;
-  /** Decimal between 0 and 1; accepted as a number or numeric string. */
-  confidence_score?: number | string | null;
-}
-
-/** Check-in / check-out response data (no confidence score included). */
-export interface AttendanceActionData {
-  attendance_id: string;
-  visit_id: string;
-  visitor: VisitorSummary;
-  event_type: AttendanceEventType;
-  event_timestamp: string;
-  visit_status: VisitStatus;
-  check_in_at: string | null;
-  check_out_at: string | null;
-  kiosk_id: string | null;
-}
-
-/** AttendanceLogOut: confidence_score is a string (Pydantic JSON mode). */
-export interface AttendanceLogOut {
-  id: string;
-  visit_id: string;
-  visitor_id: string;
-  event_type: AttendanceEventType;
-  event_timestamp: string;
-  kiosk_id: string | null;
-  confidence_score: string | null;
-  is_correction: boolean;
-  correction_of_id: string | null;
-  correction_reason: string | null;
-  created_at: string;
-}
-
-export interface AttendanceListQuery {
-  page?: number;
-  page_size?: number;
-  visitor_id?: string;
-  event_type?: AttendanceEventType;
-  date_from?: string;
-  date_to?: string;
-  kiosk_id?: string;
-}
-
-export interface AttendanceCorrectionRequest {
-  corrected_event_type: AttendanceEventType;
-  corrected_timestamp: string;
-  reason: string;
-}
-
-/* -------------------------------------------------------------------------- */
-/* Face recognition                                                           */
-/* -------------------------------------------------------------------------- */
-
-/** Multipart fields for POST /face/enroll (field name `image` is the file). */
-export interface FaceEnrollFormMeta {
-  visitor_id?: string | null;
-  full_name?: string | null;
-  nik?: string | null;
-  identity_number?: string | null;
-  company_name?: string | null;
-  institution?: string | null;
-  job_title?: string | null;
-  department?: string | null;
-  consent_granted?: boolean;
-  consent_policy_version?: string;
-  replace_existing?: boolean;
-}
-
-export interface FaceEnrollResult {
-  visitor: VisitorSummary;
-  profile_id: string;
-  model_version: string;
-  embedding_version: string;
-  consent_recorded: boolean;
-  duplicate_review: boolean;
-}
-
-/** `confidence` is a number here (jsonable_encoder). */
-export interface FaceIdentifyResult {
-  match_status: MatchStatus;
-  visitor: VisitorSummary | null;
-  confidence: number | null;
-  review_required: boolean;
-  active_visit_id: string | null;
-  active_visit_status: string | null;
-}
-
-export interface FaceVerifyResult {
-  matched: boolean;
-  confidence: number;
-  visitor_id: string;
-}
-
-export interface LivenessResult {
-  passed: boolean;
-  score: number | null;
-  provider: string;
-}
-
-/* -------------------------------------------------------------------------- */
-/* Reports                                                                    */
-/* -------------------------------------------------------------------------- */
-
-export interface DashboardOut {
-  total_visitors: number;
-  active_visitors: number;
-  visitors_currently_inside: number;
-  today_check_ins: number;
-  today_check_outs: number;
-  pending_visits: number;
-  active_kiosks: number;
-  generated_at: string;
-  timezone: string;
-}
-
-export interface DailyAttendanceRow {
-  hour: number;
-  check_ins: number;
-  check_outs: number;
-}
-
-export interface DailyReportOut {
-  /** `YYYY-MM-DD` in the business timezone. */
-  date: string;
-  timezone: string;
-  total_check_ins: number;
-  total_check_outs: number;
-  rows: DailyAttendanceRow[];
-}
-
-export interface MonthlyAttendanceRow {
-  /** `YYYY-MM-DD` in the business timezone. */
-  date: string;
-  check_ins: number;
-  check_outs: number;
-}
-
-export interface MonthlyReportOut {
-  year: number;
-  month: number;
-  timezone: string;
-  total_check_ins: number;
-  total_check_outs: number;
-  rows: MonthlyAttendanceRow[];
-}
-
-export interface VisitorReportRow {
-  visitor_id: string;
-  visitor_code: string;
-  company_name: string | null;
-  visit_count: number;
-  last_visit_at: string | null;
-}
-
-export interface VisitorReportOut {
-  items: VisitorReportRow[];
-  total: number;
-}
-
-export interface DailyReportQuery {
-  date?: string;
-}
-
-export interface MonthlyReportQuery {
-  year?: number;
-  month?: number;
-}
-
-export interface VisitorReportQuery {
-  search?: string;
-  /** 1..2000, default 500. */
-  limit?: number;
-}
-
-export interface ReportExportQuery {
-  report_type?: ReportType;
-  format?: ReportFormat;
-  date_from?: string;
-  date_to?: string;
-  year?: number;
-  month?: number;
-}
-
-/* -------------------------------------------------------------------------- */
-/* Administration                                                             */
-/* -------------------------------------------------------------------------- */
-
-export interface UserCreate {
-  username: string;
-  email: string;
-  password: string;
-  role?: UserRole;
-}
-
-export interface UserUpdate {
-  full_name?: string | null;
-  role?: UserRole | null;
-  is_active?: boolean | null;
-  password?: string | null;
-}
-
-export interface UserListQuery {
-  page?: number;
-  page_size?: number;
-  role?: string;
-  is_active?: boolean;
-}
-
-export interface AuditLogOut {
-  id: string;
-  user_id: string | null;
-  action: string;
-  entity_type: string | null;
-  entity_id: string | null;
-  description: string | null;
-  ip_address: string | null;
-  created_at: string;
-}
-
-export interface AuditLogListQuery {
-  page?: number;
-  page_size?: number;
-  user_id?: string;
-  action?: string;
-  entity_type?: string;
-}
-
-/* -------------------------------------------------------------------------- */
-/* Room                                                                       */
-/* -------------------------------------------------------------------------- */
-
-export type RoomCreate = {
-  name: string;
-};
-
-export type RoomOut = {
-  id: string;
-  name: string;
-  external_room_id?: string;
-  is_active: boolean;
-  created_at: string;
-  updated_at: string;
-};
-
-/* -------------------------------------------------------------------------- */
 /* Convenience unions                                                         */
 /* -------------------------------------------------------------------------- */
 
 export interface Paginated<T> {
   data: T[];
   meta: PaginationMeta;
+}
+
+export interface PaginationMeta {
+  page: number;
+  page_size: number;
+  total: number;
+  total_pages: number;
 }

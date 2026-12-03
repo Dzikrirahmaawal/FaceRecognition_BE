@@ -195,7 +195,7 @@ def enroll(
             setattr(visitor, field, value)
         # Save visitor photo and persist photo_url
         try:
-            photo_url = save_visitor_photo(image_bytes, visitor.id)
+            photo_url = save_visitor_photo(image_bytes, visitor.id, skip_save=False)
             visitor.photo_url = photo_url
         except Exception:
             # Photo save failed; continue without photo_url
@@ -238,7 +238,7 @@ def enroll(
         )
         # Save visitor photo and persist photo_url for new visitors
         try:
-            photo_url = save_visitor_photo(image_bytes, visitor.id)
+            photo_url = save_visitor_photo(image_bytes, visitor.id, skip_save=False)
             visitor.photo_url = photo_url
         except Exception:
             # Photo save failed; continue without photo_url

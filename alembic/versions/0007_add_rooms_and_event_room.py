@@ -71,8 +71,8 @@ def upgrade() -> None:
             server_default=sa.text("SYSUTCDATETIME()") if _is_mssql() else sa.func.now(),
             onupdate=sa.text("SYSUTCDATETIME()") if _is_mssql() else sa.func.now()
         ),
-        sa.PrimaryKeyConstraint("id", name="pk_rooms"),
-        sa.UniqueConstraint("name", name="uq_rooms_name"),
+        sa.PrimaryKeyConstraint("id", name="pk_rooms_v2"),
+        sa.UniqueConstraint("name", name="uq_rooms_name_v2"),
         sa.CheckConstraint(constraint_sql, name="ck_rooms_name_nonempty"),
     )
     op.create_index("ix_rooms_is_active", "rooms", ["is_active"])
