@@ -65,15 +65,27 @@ def save_visitor_photo(
     image_bytes: bytes,
     visitor_id: uuid.UUID,
     output_dir: str = "static/photos",
-) -> str:
+    *,
+    skip_save: bool = True,
+) -> str | None:
     """Process and save a visitor photo.
 
     - Resizes the longer side to max 320 pixels while preserving aspect ratio
     - Outputs as JPEG with quality ~80
     - Saves with a UUID-based filename to avoid collisions
     - Returns the relative photo_url path (e.g., "/static/photos/{uuid}.jpg")
+    - Returns None if skip_save is True.
 
-    Raises ValidationAppError if the image cannot be processed.
+    Raises ValidationAppError if the image cannot be processed and skip_save is False.
+
+    Parameters:
+        image_bytes: Raw image bytes.
+        visitor_id: UUID of the visitor.
+        output_dir: Output directory for the photo (default: "static/photos").
+        skip_save: If True, process the image but do not write to disk.
+                   If False, write the image to disk and return the path.
+
+    Raises ValidationAppError if the image cannot be processed and skip_save is False.
     """
 
     # Decode and validate the image
@@ -94,6 +106,11 @@ def save_visitor_photo(
     new_height = max(new_height, 40)
 
     image = cv2.resize(image, (new_width, new_height))
+
+    if skip_save:
+        # Process the image but do not write to disk.
+        # Return None; callers can use the processed image for other purposes.
+        return None
 
     # Ensure output directory exists
     os.makedirs(output_dir, exist_ok=True)

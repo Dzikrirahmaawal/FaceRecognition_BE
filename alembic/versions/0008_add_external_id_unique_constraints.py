@@ -1,6 +1,6 @@
 """Add unique filtered indexes on external_room_id and external_event_id.
 
-Revision ID: 0008_add_external_id_unique_constraints
+Revision ID: 0008_external_id_unique
 Revises: 0007_add_rooms_and_event_room
 Create Date: 2026-12-02
 """
@@ -12,7 +12,7 @@ import sqlalchemy as sa
 from alembic import op
 from sqlalchemy.dialects import mssql
 
-revision: str = "0008_add_external_id_unique_constraints"
+revision: str = "0008_external_id_unique"
 down_revision: Union[str, None] = "0007_add_rooms_and_event_room"
 branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
