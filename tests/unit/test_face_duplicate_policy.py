@@ -88,6 +88,8 @@ def _setup_enroll_mocks(
         patch.object(face_service.visitors_repo, "get_by_identity_number", return_value=None),
         patch.object(face_service.BiometricCipher, "decrypt_embedding",
                      return_value=np.ones(128, dtype=np.float32)),
+        # Prevent saving visitor photos to static/photos/ during tests
+        patch.object(face_service, "save_visitor_photo", return_value=None),
     ]
 
     if visitor_id is not None:

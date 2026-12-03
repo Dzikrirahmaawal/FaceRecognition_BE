@@ -88,6 +88,28 @@ def _validate_event_for_checkin(db: Session, event_id: uuid.UUID):
     return event
 
 
+def _validate_kiosk_room_for_event(db: Session, kiosk_id: uuid.UUID, event: Event) -> None:
+    kiosk = kiosks_repo.get(db, kiosk_id)
+    if kiosk is None:
+        raise NotFoundError("Kiosk not found", error_code="KIOSK_NOT_FOUND")
+    if kiosk.room_id is None:
+        raise ConflictError(
+            "Kiosk is not assigned to a room. "
+            "Contact administration to assign a room to this kiosk.",
+            error_code="KIOSK_NOT_ASSIGNED_TO_ROOM",
+        )
+    if event.room_id is not None and event.room_id != kiosk.room_id:
+        raise ConflictError(
+            "Event is not in the kiosk's assigned room. "
+            "The kiosk is assigned to room {kiosk_room} but this event is in room {event_room}."
+            .format(
+                kiosk_room=kiosk.room_id,
+                event_room=event.room_id,
+            ),
+            error_code="EVENT_NOT_IN_KIOSK_ROOM",
+        )
+
+
 def _ensure_biometric_authorization(db: Session, visitor_id: uuid.UUID, method: AttendanceMethod) -> None:
     if method == AttendanceMethod.FACE and not consent_repo.is_biometric_authorized(db, visitor_id):
         raise AppError(
@@ -134,6 +156,7 @@ def check_in(
     event = None
     if data.event_id is not None:
         event = _validate_event_for_checkin(db, data.event_id)
+        _validate_kiosk_room_for_event(db, effective_kiosk_id, event)
     else:
         events_today = events_repo.get_available_today(db, report_service.local_today())
         if events_today:

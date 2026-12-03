@@ -60,6 +60,8 @@ export type EventCreate = {
   location?: string;
   starts_at: string;
   ends_at: string;
+  room_id?: string;
+  external_event_id?: string;
 };
 
 export type EventOut = {
@@ -70,6 +72,8 @@ export type EventOut = {
   starts_at: string;
   ends_at: string;
   is_active: boolean;
+  room_id?: string;
+  external_event_id?: string;
   created_by?: string;
   created_at: string;
   updated_at: string;
@@ -456,6 +460,9 @@ export interface VisitOut {
   purpose: string | null;
   visit_status: VisitStatus;
   check_in_at: string | null;
+  event_id?: string;
+  event_name?: string;
+  check_out_at: string | null;
   created_at: string;
   updated_at: string;
 }
@@ -503,6 +510,7 @@ export interface KioskOut {
   location: string | null;
   is_active: boolean;
   last_seen_at: string | null;
+  room_id?: string;
   created_at: string;
   updated_at: string;
 }
@@ -763,6 +771,23 @@ export interface AuditLogListQuery {
   action?: string;
   entity_type?: string;
 }
+
+/* -------------------------------------------------------------------------- */
+/* Room                                                                       */
+/* -------------------------------------------------------------------------- */
+
+export type RoomCreate = {
+  name: string;
+};
+
+export type RoomOut = {
+  id: string;
+  name: string;
+  external_room_id?: string;
+  is_active: boolean;
+  created_at: string;
+  updated_at: string;
+};
 
 /* -------------------------------------------------------------------------- */
 /* Convenience unions                                                         */
