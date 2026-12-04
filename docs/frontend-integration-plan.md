@@ -221,8 +221,8 @@ kiosk has no `room_id`, check-in defaults to events active today.
 | Event attendance Excel export | `GET /api/v1/reports/events/export` | `report:read` |
 
 Excel export generates a workbook with a "Ringkasan" summary sheet and one sheet
-per event. Each sheet columns: `No, NIK, Nama, Jabatan, Instansi, No. Telepon,
-Jam Masuk, Jam Keluar`. Quietly sanitizes cell values starting with `=+-@` by
+per event. Each sheet columns: `No, Nama, Jabatan, Instansi, No. Telepon,
+Jam Masuk`. Quietly sanitizes cell values starting with `=+-@` by
 prepending `'`. Filenames: `laporan-kehadiran-acara-{date}.xlsx`.
 
 Daily exports default to the last 30 local days; monthly exports default to the

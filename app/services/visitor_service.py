@@ -44,7 +44,6 @@ def create_visitor(
     visitor = Visitor(
         visitor_code=_generate_visitor_code(db),
         full_name=data.full_name.strip(),
-        identity_number=data.identity_number,
         company_name=data.company_name,
         department=data.department,
         is_active=True,
