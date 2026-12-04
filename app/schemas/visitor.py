@@ -10,7 +10,6 @@ from app.schemas.common import ORMModel
 
 class VisitorCreate(BaseModel):
     full_name: str = Field(min_length=1, max_length=150)
-    identity_number: str | None = Field(default=None, max_length=64)
     company_name: str | None = Field(default=None, max_length=150)
     job_title: str | None = Field(default=None, max_length=150)
     department: str | None = Field(default=None, max_length=150)
@@ -18,7 +17,6 @@ class VisitorCreate(BaseModel):
 
 class VisitorUpdate(BaseModel):
     full_name: str | None = Field(default=None, min_length=1, max_length=150)
-    identity_number: str | None = Field(default=None, max_length=64)
     company_name: str | None = Field(default=None, max_length=150)
     job_title: str | None = Field(default=None, max_length=150)
     is_active: bool | None = None
@@ -37,7 +35,6 @@ class VisitorOut(ORMModel):
     id: uuid.UUID
     visitor_code: str
     full_name: str
-    identity_number: str | None = None
     company_name: str | None = None
     job_title: str | None = None
     department: str | None = None

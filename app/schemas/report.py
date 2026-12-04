@@ -90,7 +90,6 @@ class EventsSummaryOut(BaseModel):
 
 class EventGuestRow(BaseModel):
     visitor_id: uuid.UUID
-    nik: str | None = None
     full_name: str
     job_title: str | None = None
     institution: str | None = None

@@ -370,7 +370,6 @@ def event_guests(
     items = [
         {
             "visitor_id": visitor.id,
-            "nik": visitor.identity_number,
             "full_name": visitor.full_name,
             "job_title": visitor.job_title,
             "institution": visitor.company_name,
@@ -424,7 +423,6 @@ def event_guests_all(db: Session, event_id: uuid.UUID, day: date) -> list[dict]:
     return [
         {
             "visitor_id": visitor.id,
-            "nik": visitor.identity_number,
             "full_name": visitor.full_name,
             "job_title": visitor.job_title,
             "institution": visitor.company_name,
@@ -517,14 +515,13 @@ def export_events_excel(db: Session, day: date, event_id: uuid.UUID | None) -> t
         guests = event_guests_all(db, event.id, day)
         sheet = workbook.create_sheet(_sanitize_sheet_name(event.name, taken))
         sheet.append(
-            ["No", "NIK", "Nama", "Jabatan", "Instansi", "Jam Masuk"]
+            ["No", "Nama", "Jabatan", "Instansi", "Jam Masuk"]
         )
         for index, guest in enumerate(guests, start=1):
             check_in_at = guest["check_in_at"]
             sheet.append(
                 [
                     index,
-                    _guard_cell(guest["nik"] or ""),
                     _guard_cell(guest["full_name"]),
                     _guard_cell(guest["job_title"] or ""),
                     _guard_cell(guest["institution"] or ""),

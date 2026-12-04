@@ -21,19 +21,11 @@ class Visitor(TimestampMixin, Base):
     __table_args__ = (
         Index("ix_visitors_full_name", "full_name"),
         Index("ix_visitors_is_active", "is_active"),
-        Index(
-            "uq_visitors_identity_number_not_null",
-            "identity_number",
-            unique=True,
-            mssql_where=text("identity_number IS NOT NULL"),
-            sqlite_where=text("identity_number IS NOT NULL"),
-        ),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(GUID(), primary_key=True, default=uuid.uuid4)
     visitor_code: Mapped[str] = mapped_column(Unicode(30), unique=True, nullable=False)
     full_name: Mapped[str] = mapped_column(Unicode(150), nullable=False)
-    identity_number: Mapped[str | None] = mapped_column(Unicode(64), nullable=True)
     company_name: Mapped[str | None] = mapped_column(Unicode(150), nullable=True)
     job_title: Mapped[str | None] = mapped_column(Unicode(150), nullable=True)
     department: Mapped[str | None] = mapped_column(Unicode(150), nullable=True)

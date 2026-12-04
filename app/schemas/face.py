@@ -44,7 +44,6 @@ class FaceEnrollFormMeta(BaseModel):
 
     visitor_id: uuid.UUID | None = None
     full_name: str | None = Field(default=None, max_length=150)
-    identity_number: str | None = Field(default=None, max_length=64)
     company_name: str | None = Field(default=None, max_length=150)
     job_title: str | None = Field(default=None, max_length=150)
     consent_granted: bool = True

@@ -136,7 +136,7 @@ export type EventsSummaryOut = {
 /** Row for a single event's guests. */
 export type EventGuestRow = {
   visitor_id: string;
-  nik?: string | null;
+  full_name: string;
   job_title?: string | null;
   institution?: string | null;
 
@@ -320,7 +320,6 @@ export type ReadyResponse = /* import ./common */ {
 
 export interface VisitorCreate {
   full_name: string;
-  identity_number?: string | null;
   company_name?: string | null;
   job_title?: string | null;
   department?: string | null;
@@ -328,7 +327,6 @@ export interface VisitorCreate {
 
 export interface VisitorUpdate {
   full_name?: string | null;
-  identity_number?: string | null;
   company_name?: string | null;
   job_title?: string | null;
   is_active?: boolean | null;
@@ -347,7 +345,6 @@ export interface VisitorOut {
   id: string;
   visitor_code: string;
   full_name: string;
-  identity_number?: string | null;
   company_name?: string | null;
   job_title?: string | null;
   department?: string | null;
@@ -519,12 +516,9 @@ export interface AttendanceCorrectionRequest {
 export interface FaceEnrollFormMeta {
   visitor_id?: string | null;
   full_name?: string | null;
-  nik?: string | null;
-  identity_number?: string | null;
   company_name?: string | null;
   institution?: string | null;
   job_title?: string | null;
-  department?: string | null;
   consent_granted?: boolean;
   consent_policy_version?: string;
   replace_existing?: boolean;

@@ -85,7 +85,8 @@ def _setup_enroll_mocks(
         patch.object(face_service.visitors_repo, "add_face_profile"),
         patch.object(face_service.consent_repo, "add"),
         patch.object(face_service.audit_service, "record"),
-        patch.object(face_service.visitors_repo, "get_by_identity_number", return_value=None),
+        # Patch get_active_profile_for_visitor
+        patch.object(face_service.visitors_repo, "get_active_profile_for_visitor", return_value=None),
         patch.object(face_service.BiometricCipher, "decrypt_embedding",
                      return_value=np.ones(128, dtype=np.float32)),
         # Prevent saving visitor photos to static/photos/ during tests
@@ -136,8 +137,6 @@ def _run_enroll(
             content_type="image/png",
             visitor_id=visitor_id,
             full_name="Test Person",
-            nik="1234567890123456",
-            identity_number="ID-123",
             company_name="Test Company",
             institution="Test Institution",
             job_title="Visitor",
@@ -239,13 +238,14 @@ class TestHighestSimilaritySelected:
                 content_type="image/png",
                 visitor_id=None,
                 full_name="Test Person",
-                identity_number="ID-123",
                 company_name="Test Company",
-            consent_granted=True,
-            consent_policy_version="1.0",
-            replace_existing=False,
-            actor=MagicMock(),
-            ip_address=None,
+                institution="Test Institution",
+                job_title="Visitor",
+                consent_granted=True,
+                consent_policy_version="1.0",
+                replace_existing=False,
+                actor=MagicMock(),
+                ip_address=None,
             )
             assert result["duplicate_review"] is True
         finally:
@@ -314,13 +314,10 @@ class TestLogging:
                     content_type="image/png",
                     visitor_id=None,
                     full_name="Test Person",
-                    nik="1234567890123456",
-                    identity_number="ID-123",
                     company_name="Test Company",
                     institution="Test Institution",
-            job_title="Visitor",
-
-            consent_granted=True,
+                    job_title="Visitor",
+                    consent_granted=True,
                     consent_policy_version="1.0",
                     replace_existing=False,
                     actor=MagicMock(),
@@ -359,13 +356,10 @@ class TestLogging:
                     content_type="image/png",
                     visitor_id=None,
                     full_name="Test Person",
-                    nik="1234567890123456",
-                    identity_number="ID-123",
                     company_name="Test Company",
                     institution="Test Institution",
-            job_title="Visitor",
-
-            consent_granted=True,
+                    job_title="Visitor",
+                    consent_granted=True,
                     consent_policy_version="1.0",
                     replace_existing=False,
                     actor=MagicMock(),
@@ -560,7 +554,6 @@ class TestDepartmentField:
         visitor = Visitor(
             visitor_code="VIS-TEST-001",
             full_name="Test Visitor",
-            identity_number="1234567890123456",
             company_name="Test Company",
             department="HR",
             is_active=True,
@@ -583,7 +576,6 @@ class TestDepartmentField:
         visitor = Visitor(
             visitor_code="VIS-TEST-002",
             full_name="Test Visitor",
-            identity_number="1234567890123456",
             company_name="Test Company",
             department="OldDept",
             is_active=True,
@@ -610,7 +602,6 @@ class TestDepartmentField:
         visitor = Visitor(
             visitor_code="VIS-TEST-003",
             full_name="Test Visitor",
-            identity_number="1234567890123456",
             company_name="Test Company",
             department="Security",
             is_active=True,
@@ -632,7 +623,6 @@ class TestDepartmentField:
         visitor = Visitor(
             visitor_code="VIS-TEST-004",
             full_name="Test Visitor",
-            identity_number="1234567890123456",
             company_name="Test Company",
             is_active=True,
             # department not set - should be None
@@ -653,7 +643,6 @@ class TestPhotoURLPersistence:
         visitor = Visitor(
             visitor_code="VIS-TEST-005",
             full_name="Test Visitor",
-            identity_number="1234567890123456",
             company_name="Test Company",
             is_active=True,
             # photo_url not set - should be None
@@ -673,7 +662,6 @@ class TestPhotoURLPersistence:
         visitor = Visitor(
             visitor_code="VIS-TEST-006",
             full_name="Test Visitor",
-            identity_number="1234567890123456",
             company_name="Test Company",
             is_active=True,
         )

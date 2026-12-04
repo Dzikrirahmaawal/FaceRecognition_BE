@@ -35,7 +35,6 @@ async def enroll_visitor(
     staff_headers: dict,
     *,
     full_name: str = "Test Visitor",
-    nik: str = "1234567890123456",
     job_title: str = "Guest",
     institution: str = "Test Company",
     seed: int = 1,
@@ -47,7 +46,6 @@ async def enroll_visitor(
         files={"image": ("face.png", image or make_face_image(seed), "image/png")},
         data={
             "full_name": full_name,
-            "nik": nik,
             "job_title": job_title,
             "institution": institution,
             "consent_granted": "true",

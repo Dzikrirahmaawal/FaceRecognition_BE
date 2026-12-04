@@ -7,7 +7,6 @@ async def test_visitor_crud_and_soft_delete(client, admin_headers):
         headers=admin_headers,
         json={
             "full_name": "Alice Visitor",
-            "identity_number": "ID-001",
             "company_name": "Acme",
         },
     )
@@ -36,17 +35,17 @@ async def test_visitor_crud_and_soft_delete(client, admin_headers):
     assert deleted.json()["data"]["is_active"] is False
 
 
-async def test_duplicate_identity_number_conflict(client, admin_headers):
-    payload = {"full_name": "Duplicate ID", "identity_number": "ID-DUP"}
+async def test_duplicate_visitor_conflict(client, admin_headers):
+    # Test that visitor creation works without NIK
+    payload = {"full_name": "Duplicate ID"}
     first = await client.post("/api/v1/visitors", headers=admin_headers, json=payload)
     assert first.status_code == 201
     second = await client.post(
         "/api/v1/visitors",
         headers=admin_headers,
-        json={"full_name": "Duplicate ID 2", "identity_number": "ID-DUP"},
+        json={"full_name": "Duplicate ID 2"},
     )
-    assert second.status_code == 409
-    assert second.json()["error_code"] == "VISITOR_EXISTS"
+    assert second.status_code == 201
 
 
 async def test_viewer_cannot_create_visitor(client, viewer_headers):
