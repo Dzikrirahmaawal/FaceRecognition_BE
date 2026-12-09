@@ -6,6 +6,7 @@ from app.api.v1.endpoints import (
     auth,
     events,
     face,
+    integrations,
     kiosks,
     reports,
     visitors,
@@ -21,6 +22,7 @@ api_router.include_router(attendance.router)
 api_router.include_router(visits.router)
 
 api_router.include_router(events.router)
+api_router.include_router(integrations.router)
 api_router.include_router(reports.router)
 api_router.include_router(kiosks.router)
 api_router.include_router(rooms_router)

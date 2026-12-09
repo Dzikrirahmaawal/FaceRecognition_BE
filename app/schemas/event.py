@@ -19,6 +19,8 @@ class EventBase(BaseModel):
 class EventCreate(EventBase):
     room_id: str | None = Field(default=None, max_length=36)
     external_event_id: str | None = Field(default=None, max_length=255)
+    capacity: int = Field(default=80, ge=1, le=5000)
+    is_active: bool = True
 
 
 class EventUpdate(BaseModel):
@@ -28,6 +30,8 @@ class EventUpdate(BaseModel):
     starts_at: datetime | None = None
     ends_at: datetime | None = None
     is_active: bool | None = None
+    capacity: int | None = Field(default=None, ge=1, le=5000)
+    room_id: str | None = Field(default=None, max_length=36)
 
 
 class EventOut(ORMModel):
@@ -38,12 +42,14 @@ class EventOut(ORMModel):
     starts_at: datetime
     ends_at: datetime
     is_active: bool
+    capacity: int = 80
     created_by: uuid.UUID | None = None
     created_at: datetime
     updated_at: datetime
     deleted_at: datetime | None = None
-    room_id: str | None = None
+    room_id: uuid.UUID | None = None
     external_event_id: str | None = None
+    participant_count: int = 0
 
 
 class EventAvailableOut(EventOut):

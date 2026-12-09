@@ -4,7 +4,7 @@ import uuid
 from datetime import datetime
 from typing import TYPE_CHECKING
 
-from sqlalchemy import Boolean, CheckConstraint, DateTime, ForeignKey, Index, Unicode
+from sqlalchemy import Boolean, CheckConstraint, DateTime, ForeignKey, Index, Integer, Unicode
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.core.types import GUID, utcnow
@@ -13,6 +13,7 @@ from app.models.room import Room
 
 if TYPE_CHECKING:
     from app.models.attendance import AttendanceLog
+    from app.models.event_participant import EventParticipant
     from app.models.user import User
 
 
@@ -32,6 +33,7 @@ class Event(TimestampMixin, Base):
     starts_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     ends_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     is_active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+    capacity: Mapped[int] = mapped_column(Integer, nullable=False, default=80)
     created_by: Mapped[uuid.UUID | None] = mapped_column(
         GUID(), ForeignKey("users.id", ondelete="SET NULL"), nullable=True
     )
@@ -53,4 +55,7 @@ class Event(TimestampMixin, Base):
     )
     attendance_logs: Mapped[list["AttendanceLog"]] = relationship(
         back_populates="event", lazy="noload"
+    )
+    participants: Mapped[list["EventParticipant"]] = relationship(
+        back_populates="event", cascade="all, delete-orphan", lazy="noload"
     )

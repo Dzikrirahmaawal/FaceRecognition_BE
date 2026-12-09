@@ -67,14 +67,14 @@ Errors use `error_code` and optional `details` instead of leaking internals.
 - JWT access tokens and rotating refresh tokens with reuse detection.
 - Argon2id password hashing and password-strength validation.
 - Role-based access control for super admins, admins, receptionists, security staff, and viewers.
-- Visitor registration, search, update, soft deletion, and identity uniqueness.
+- Visitor registration, search, update, and soft deletion (no national-ID / NIK field).
 - Face enrollment, identification, verification, duplicate detection, quality checks, and liveness checks.
 - AES-256-GCM encryption for biometric embeddings at rest.
 - Consent capture, withdrawal, biometric deletion, and consent history.
 - Kiosk device tokens hashed with HMAC-SHA256.
-- Attendance check-in/check-out with duplicate prevention and idempotency.
+- Attendance check-in with duplicate prevention and idempotency (check-out API intentionally removed).
 - Append-only attendance corrections.
-- Visit lifecycle management and host employee validation.
+- Visit lifecycle management (employee host entity removed).
 - Daily, monthly, dashboard, and visitor reports with CSV/XLSX export.
 - Audit logging for security and administrative actions.
 - Request IDs, security headers, CORS, rate limiting, and health/readiness endpoints.
@@ -86,7 +86,7 @@ Errors use `error_code` and optional `details` instead of leaking internals.
 - Microsoft SQL Server 2019/2022 (development and production)
 - Microsoft ODBC Driver 18 for SQL Server
 - Optional: Docker and Docker Compose
-- Optional for real recognition: `insightface` and `onnxruntime`, plus a licensed model
+- Optional for real recognition: bundled OpenCV YuNet + SFace ONNX models (`opencv_sface`), or `insightface` + a licensed model
 
 On Debian/Ubuntu, the ODBC driver is available from Microsoft's package repository. Install `msodbcsql18` and `unixodbc`. The `pyodbc` Python package requires the ODBC driver at runtime.
 
@@ -152,9 +152,10 @@ Configuration is loaded from environment variables and `.env`. See `.env.example
 | `SECRET_KEY` | JWT signing and kiosk-token HMAC key; must be strong in production |
 | `DATABASE_URL` | Must be `mssql+pyodbc://...` in production |
 | `CORS_ORIGINS` | Comma-separated allowed browser origins; wildcard rejected in production |
-| `FACE_RECOGNITION_PROVIDER` | `mock`, `insightface`, or `disabled` |
+| `FACE_RECOGNITION_PROVIDER` | `opencv_sface` (default), `mock`, `insightface`, or `disabled` |
 | `FACE_MODEL_PATH` | Required when using InsightFace |
-| `FACE_LIVENESS_PROVIDER` | `mock`, `http`, or `disabled` |
+| `FACE_DETECTION_MODEL_PATH` / `FACE_RECOGNITION_MODEL_PATH` | Required for `opencv_sface` (see `.env.example`) |
+| `FACE_LIVENESS_PROVIDER` | `mock`, `http`, `minifasnet`, or `disabled` |
 | `FACE_LIVENESS_URL` | Required for the HTTP liveness adapter |
 | `BIOMETRIC_ENCRYPTION_KEY` | URL-safe base64 of exactly 32 bytes; required in production |
 | `VISITOR_RETENTION_DAYS` | Biometric retention window for inactive visitors |
@@ -189,10 +190,11 @@ Production validation rejects:
 | Attendance read/write | yes | yes | yes | yes | read |
 | Attendance correction | yes | yes | no | no | no |
 | Visit read/write | yes | yes | yes | read | read |
-| Employee read/write | yes | yes | read | no | no |
 | Reports | yes | yes | no | no | yes |
 | Audit logs | yes | yes | no | no | no |
 | Privacy management | yes | yes | no | no | no |
+
+Employee CRUD was intentionally removed. Rooms and events are managed under `/rooms` and `/events`.
 
 ## API overview
 
@@ -204,10 +206,11 @@ All application endpoints are under `/api/v1`.
 | Visitors | `GET/POST /visitors`, `GET/PUT/DELETE /visitors/{id}` |
 | Privacy | `POST /visitors/{id}/biometric/withdraw`, `DELETE /visitors/{id}/biometric`, `GET /visitors/{id}/consents` |
 | Face | `POST /face/enroll`, `POST /face/identify`, `POST /face/verify`, `POST /face/liveness`, `DELETE /face/profiles/{id}` |
-| Attendance | `POST /attendance/check-in`, `POST /attendance/check-out`, `GET /attendance`, `GET /attendance/{id}` |
+| Attendance | `POST /attendance/check-in`, `GET /attendance`, `GET /attendance/{id}` |
 | Visits | `GET/POST /visits`, `GET/PUT /visits/{id}`, `POST /visits/{id}/cancel` |
-| Employees | `GET/POST /employees`, `GET/PUT/DELETE /employees/{id}` |
-| Reports | `GET /reports/dashboard`, daily/monthly/visitor reports, `GET /reports/attendance/export` |
+| Events | `GET/POST /events`, `GET/PATCH/PUT/DELETE /events/{id}`, `GET /events/available` |
+| Rooms | `GET/POST /rooms`, `GET/PATCH/DELETE /rooms/{id}`, `GET /rooms/available` |
+| Reports | `GET /reports/dashboard`, daily/monthly/visitor/event reports, `GET /reports/attendance/export`, `GET /reports/events/export` |
 | Kiosks | `GET/POST /kiosks`, `GET /kiosks/{id}`, `PATCH /kiosks/{id}/status` |
 | Administration | `GET/POST /admin/users`, `PATCH /admin/users/{id}`, `GET /admin/audit-logs`, `POST /admin/attendance/{id}/correct` |
 
@@ -223,9 +226,11 @@ Attendance corrections append a new record with `is_correction=true` and `correc
 
 ## Face providers and licensing
 
-The default `mock` provider is deterministic and intended only for development and automated tests. It does not perform real face recognition. Production startup rejects it.
+Development default is `opencv_sface` (OpenCV YuNet detector + SFace embeddings) with ONNX files under `models/`. The deterministic `mock` provider is intended only for automated tests; production startup rejects `mock` and `disabled` recognition providers.
 
 The optional `insightface` adapter is a thin integration layer. InsightFace code and pretrained models have their own license terms. Public availability does not imply commercial permission. The deploying organization must verify model and library licensing, provenance, and permitted use before enabling it.
+
+Liveness defaults to `disabled` in `.env.example`. Alternatives: `mock` (tests), `http` (licensed external service), or `minifasnet` (local ONNX; model may need to be downloaded separately).
 
 The HTTP liveness adapter expects a commercially licensed external service:
 
@@ -235,7 +240,7 @@ Optional Authorization: Bearer <FACE_LIVENESS_API_KEY>
 Response JSON: {"passed": true, "score": 0.98, "reason": null}
 ```
 
-No real face-recognition model or liveness model is bundled with this repository.
+YuNet/SFace ONNX weights are included for local development. They still require accuracy calibration; production must also verify licensing and a non-disabled liveness path.
 
 ## Privacy and biometric data
 
@@ -253,8 +258,9 @@ The system provides the technical controls; the deploying organization remains r
 
 ## Attendance safety
 
-- A visitor can have at most one active visit.
-- A visit can have at most one original CHECK_IN and one original CHECK_OUT.
+- A visitor can have at most one active visit (`WAITING` or `CHECKED_IN`).
+- A visit can have at most one original `CHECK_IN`. The check-out HTTP API was intentionally removed; `CHECK_OUT` remains in the schema/enums for historical and reporting compatibility.
+- For event attendance, at most one original `CHECK_IN` per visitor/event/Jakarta business day (corrections excluded).
 - SQL Server filtered unique indexes enforce these rules even under concurrent requests.
 - Active visit and attendance event uniqueness are also represented in the SQLAlchemy models with SQLite-specific index predicates for the test harness.
 - Attendance writes lock the visitor/visit row where supported and translate unique-constraint races into `409` conflicts.
@@ -342,6 +348,4 @@ Not verified in this environment:
 - **Real face recognition and liveness accuracy.** No real model or licensed liveness service is bundled. Mock providers only validate workflow behavior. Thresholds must be calibrated against the chosen provider and real data.
 - **Production deployment hardening.** Local validation uses the development compose configuration (`TrustServerCertificate=yes`, mock providers, container-managed secrets). Trusted TLS certificates, licensed providers, and external secret management must be configured and verified before production.
 - **Multi-process rate limiting.** The built-in limiter is in-memory and intended for a single process; use a shared store for horizontally scaled deployments.
-<<<<<<< Updated upstream
-=======
 - **Re-enrollment.** Existing visitor/staff records are preserved, but any previously stored embeddings were produced by the old mock/deterministic encoder and are not valid SFace embeddings. Enrollment re-generates real SFace embeddings; existing profiles remain in the database but will not match under SFace until re-enrolled.

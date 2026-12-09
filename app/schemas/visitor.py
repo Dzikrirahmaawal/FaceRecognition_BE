@@ -29,6 +29,7 @@ class VisitorSummary(ORMModel):
     visitor_code: str
     full_name: str
     company_name: str | None = None
+    job_title: str | None = None
 
 
 class VisitorOut(ORMModel):
