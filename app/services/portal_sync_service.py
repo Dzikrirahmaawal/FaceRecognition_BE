@@ -139,6 +139,7 @@ def deactivate_meeting_booking(
     if event is None:
         raise NotFoundError("Portal meeting not found", error_code="EVENT_NOT_FOUND")
     event.is_active = False
+    event.deleted_at = utcnow()
     event.updated_at = utcnow()
     audit_service.record(
         db,

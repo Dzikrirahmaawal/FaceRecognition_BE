@@ -13,6 +13,7 @@ from app.models.enums import (
 )
 from app.models.event import Event
 from app.models.event_participant import EventParticipant
+from app.models.ruang_rapat import RuangRapat
 from app.models.idempotency import IdempotencyRecord
 from app.models.kiosk import Kiosk
 from app.models.user import RefreshToken, User
@@ -29,6 +30,7 @@ __all__ = [
     "ConsentStatus",
     "Event",
     "EventParticipant",
+    "RuangRapat",
     "FaceProfile",
     "IdempotencyRecord",
     "Kiosk",

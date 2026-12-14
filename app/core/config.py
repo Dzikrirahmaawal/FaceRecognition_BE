@@ -4,6 +4,7 @@ import base64
 import hashlib
 from functools import lru_cache
 from typing import Literal
+from urllib.parse import quote, quote_plus
 
 from pydantic import field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -39,6 +40,15 @@ class Settings(BaseSettings):
     DB_MAX_OVERFLOW: int = 10
     DB_POOL_TIMEOUT: int = 30
     DB_ECHO: bool = False
+
+    RUANG_RAPAT_DB_ENABLED: bool = True
+    RUANG_RAPAT_DB_HOST: str = ""
+    RUANG_RAPAT_DB_PORT: int = 1433
+    RUANG_RAPAT_DB_DATABASE: str = "Ruang Rapat"
+    RUANG_RAPAT_DB_USERNAME: str = ""
+    RUANG_RAPAT_DB_PASSWORD: str = ""
+    RUANG_RAPAT_DB_DRIVER: str = "ODBC Driver 18 for SQL Server"
+    RUANG_RAPAT_DATABASE_URL: str = ""
 
     CORS_ORIGINS: str = "http://localhost:8080,http://127.0.0.1:8080"
     MAX_UPLOAD_SIZE: int = 5 * 1024 * 1024
@@ -127,6 +137,22 @@ class Settings(BaseSettings):
     @property
     def database_is_sqlite(self) -> bool:
         return self.DATABASE_URL.startswith("sqlite")
+
+    @property
+    def ruang_rapat_database_url(self) -> str:
+        if self.RUANG_RAPAT_DATABASE_URL.strip():
+            return self.RUANG_RAPAT_DATABASE_URL.strip()
+        if not self.RUANG_RAPAT_DB_HOST.strip() or not self.RUANG_RAPAT_DB_USERNAME.strip():
+            return ""
+        user = quote_plus(self.RUANG_RAPAT_DB_USERNAME)
+        password = quote_plus(self.RUANG_RAPAT_DB_PASSWORD)
+        database = quote(self.RUANG_RAPAT_DB_DATABASE, safe="")
+        driver = quote_plus(self.RUANG_RAPAT_DB_DRIVER)
+        return (
+            f"mssql+pyodbc://{user}:{password}"
+            f"@{self.RUANG_RAPAT_DB_HOST}:{self.RUANG_RAPAT_DB_PORT}/{database}"
+            f"?driver={driver}&Encrypt=yes&TrustServerCertificate=yes"
+        )
 
     @model_validator(mode="after")
     def _validate_environment(self) -> "Settings":
