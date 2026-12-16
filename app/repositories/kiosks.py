@@ -16,7 +16,15 @@ def get(db: Session, kiosk_id: uuid.UUID, for_update: bool = False) -> Kiosk | N
 
 
 def get_by_code(db: Session, code: str) -> Kiosk | None:
+    """Get a kiosk by code, including inactive/historical records."""
     return db.scalars(select(Kiosk).where(Kiosk.kiosk_code == code)).first()
+
+
+def get_active_by_code(db: Session, code: str) -> Kiosk | None:
+    """Get an active kiosk by code. Only returns records where is_active=True."""
+    return db.scalars(
+        select(Kiosk).where(Kiosk.kiosk_code == code, Kiosk.is_active == True)
+    ).first()
 
 
 def get_by_token_hash(db: Session, token_hash: str) -> Kiosk | None:

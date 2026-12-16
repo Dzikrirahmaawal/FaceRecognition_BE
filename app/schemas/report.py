@@ -53,6 +53,7 @@ class VisitorReportRow(BaseModel):
     full_name: str
     company_name: str | None = None
     visit_count: int
+    photo_url: str | None = None
     last_visit_at: datetime | None = None
 
 
@@ -94,6 +95,7 @@ class EventGuestRow(BaseModel):
     job_title: str | None = None
     institution: str | None = None
     phone_number: str | None = None
+    photo_url: str | None = None
     check_in_at: datetime | None = None
 
 

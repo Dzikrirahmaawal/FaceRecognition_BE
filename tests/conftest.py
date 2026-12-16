@@ -32,6 +32,10 @@ def reset_database():
     Base.metadata.create_all(bind=engine)
     # Mirror production rule from migrations 0003/0004 for SQLite tests:
     # one CHECK_IN per visitor/event/Jakarta day; CHECK_OUT allowed.
+    # Also mirror migration 867b0158c9fc: filtered unique index for Portal meetings
+    # (visitor_id, external_meeting_id, Jakarta date) where meeting_source='PORTAL'
+    # and external_meeting_id IS NOT NULL and event_type='CHECK_IN' and is_correction=0.
+    # SQLite adaptation: use strftime for date derivation from event_timestamp.
     with engine.begin() as conn:
         conn.exec_driver_sql("DROP INDEX IF EXISTS uq_attendance_logs_visitor_event_day")
         conn.exec_driver_sql(
@@ -39,6 +43,15 @@ def reset_database():
             "ON attendance_logs "
             "(visitor_id, event_id, strftime('%Y-%m-%d', event_timestamp, '+7 hours')) "
             "WHERE event_id IS NOT NULL AND event_type = 'CHECK_IN' AND is_correction = 0"
+        )
+        conn.exec_driver_sql(
+            "CREATE UNIQUE INDEX uq_attendance_logs_portal_meeting_day "
+            "ON attendance_logs "
+            "(visitor_id, external_meeting_id, strftime('%Y-%m-%d', event_timestamp, '+7 hours')) "
+            "WHERE meeting_source = 'PORTAL' "
+            "AND external_meeting_id IS NOT NULL "
+            "AND event_type = 'CHECK_IN' "
+            "AND is_correction = 0"
         )
     yield
 

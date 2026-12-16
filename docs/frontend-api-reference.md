@@ -1,7 +1,7 @@
 # Frontend API Reference
 
 Regenerated from the current backend source under `app/` and verified against a
-live instance (`GET /openapi.json`, `GET /health`, `GET /ready`) on 2026-12-03.
+live instance (`GET /openapi.json`, `GET /health`, `GET /ready`) on 2026-12-16.
 This document supersedes earlier revisions; it reflects the code as it exists
 today.
 
@@ -15,9 +15,9 @@ today.
 ## Timestamps: ISO-8601, UTC (`Z` / `+00:00` suffix)
 ## IDs: UUID strings
 ## Report date boundaries use the configured business timezone (`Asia/Jakarta`)
-## Live OpenAPI version: 3.1.0, **43 operations across 43 paths**
-## Migration chain: base → 0001_initial_schema → 0002_user_biometric_profiles → 0003_events_and_event_attendance → 0006_department_column → 0007_add_rooms_and_event_room → 0008_add_external_id_unique_constraints
-## Alembic version in production database: 0006_department_column
+## Live OpenAPI version: 3.1.0, **45 operations across 45 paths**
+## Migration chain: base → 0001_initial_schema → 0002_user_biometric_profiles → 0003_events_and_event_attendance → 0006_department_column → 0007_add_rooms_and_event_room → 0008_add_external_id_unique_constraints → 0009_event_participants
+## Alembic version in production database: 0009_event_participants
 
 > Security note: OpenAPI marks only `HTTPBearer` as a security scheme. Face,
 > attendance check-in/check-out, and attendance correction use a custom
@@ -92,7 +92,7 @@ The following endpoints are **not implemented** in the backend:
 
 > **Frontend guidance:** Do not call these unavailable endpoints. The supported login flow remains username/password authentication via `POST /api/v1/auth/login`. Frontend developers must not attempt to work around these gaps by calling visitor face enrollment or identification endpoints.
 
-> Biometric authentication (face profile / face login) requires a separate backend implementation and API contract. Coordinate with backend developers for timeline and design specifications.
+Biometric authentication (face profile / face login) requires a separate backend implementation and API contract. Coordinate with backend developers for timeline and design specifications.
 
 ### Login response shape
 
@@ -123,7 +123,7 @@ The following endpoints are **not implemented** in the backend:
 ## Rooms
 
 | Need | Endpoint | Auth |
-| --- | --- | --- |
+|---|---|---|
 | List rooms | `GET /api/v1/rooms` | `kiosk:read` or staff JWT |
 | Get room | `GET /api/v1/rooms/{room_id}` | `kiosk:read` or staff JWT |
 | Create room | `POST /api/v1/rooms` | `kiosk:manage` or staff JWT |
@@ -142,7 +142,7 @@ collapse internal spaces. 409 error on duplicate normalized name.
 ### Kiosk vs admin (staff) token usage
 
 | Capability | Staff JWT | `X-Kiosk-Token` |
-| --- | --- | --- |
+|---|---|---|
 | Face enroll | yes (`face:enroll`) | yes |
 | Face identify | yes (`face:identify`) | yes |
 | Face verify | yes (`face:verify`) | yes |
@@ -163,7 +163,7 @@ backend treats the kiosk header as authoritative.
 ## Visitor management
 
 | Need | Endpoint | Auth |
-| --- | --- | --- |
+|---|---|---|
 | Visitor list + search/filter | `GET /api/v1/visitors?page=&page_size=&search=&is_active=` | `visitor:read` |
 | Visitor detail | `GET /api/v1/visitors/{visitor_id}` | `visitor:read` |
 | Register visitor | `POST /api/v1/visitors` | `visitor:write` |
@@ -197,6 +197,7 @@ Visitor update shape:
   "full_name": "John Doe",
   "is_active": true
 }
+```
 
 Visitor Out shape:
 
@@ -210,15 +211,16 @@ Visitor Out shape:
   "department": "Engineering",
   "is_active": true,
   "has_active_face_profile": true,
-  "created_at": "2026-12-03T10:00:00Z",
-  "updated_at": "2026-12-03T10:00:00Z"
+  "photo_url": "https://example.com/photos/visitor-uuid.jpg" /* optional, may be null */,
+  "created_at": "2026-12-16T10:00:00Z",
+  "updated_at": "2026-12-16T10:00:00Z"
 }
 ```
 
 ## Visit management
 
 | Need | Endpoint | Auth |
-| --- | --- | --- |
+|---|---|---|
 | List/filter visits | `GET /api/v1/visits?status=&visitor_id=&date_from=&date_to=&search=` | `visit:read` |
 | Visit detail | `GET /api/v1/visits/{visit_id}` | `visit:read` |
 | Create visit | `POST /api/v1/visits` | `visit:write` |
@@ -260,15 +262,15 @@ Visit Out shape:
   "visit_status": "WAITING",
   "check_in_at": null,
   "check_out_at": null,
-  "created_at": "2026-12-03T10:00:00Z",
-  "updated_at": "2026-12-03T10:00:00Z"
+  "created_at": "2026-12-16T10:00:00Z",
+  "updated_at": "2026-12-16T10:00:00Z"
 }
 ```
 
-Attendance check-in
+### Attendance check-in
 
 | Need | Endpoint | Auth |
-| --- | --- | --- |
+|---|---|---|
 | Manual check-in (reception) | `POST /api/v1/attendance/check-in` with `method: "MANUAL"` | Staff JWT, `attendance:write` |
 | Face check-in | `POST /api/v1/attendance/check-in` with `method: "FACE"` | Staff JWT or kiosk token |
 
@@ -280,17 +282,17 @@ identical payload and only within the same operation. Handle
 `IDEMPOTENCY_KEY_REUSED`, and `IDEMPOTENCY_KEY_CONFLICT` with specific UI messages.
 A check-in can implicitly create a visit if the visitor has no active waiting visit.
 
-Attendance check-out
+### Attendance check-out
 
 | Need | Endpoint | Auth |
-| --- | --- | --- |
+|---|---|---|
 | Manual check-out | `POST /api/v1/attendance/check-out` with `method: "MANUAL"` | Staff JWT or kiosk token |
 | Face check-out | `POST /api/v1/attendance/check-out` with `method: "FACE"` | Staff JWT or kiosk token |
 
 ## Events management
 
 | Need | Endpoint | Auth |
-| --- | --- | --- |
+|---|---|---|
 | Create event | `POST /api/v1/events` | Staff JWT, `event:manage` |
 | List events | `GET /api/v1/events?page=&page_size=&search=&is_active=&include_deleted=` | Staff JWT, `event:read` |
 | Get event | `GET /api/v1/events/{event_id}` | Staff JWT, `event:read` |
@@ -299,8 +301,9 @@ Attendance check-out
 | Available events today | `GET /api/v1/events/available` | Any auth (`allow_kiosk=True`) |
 
 Event model now includes `room_id` (FK → rooms, nullable, SET NULL on delete)
-and `external_event_id` (optional, cross-system identification).
-Filtered unique index on `external_event_id` prevents duplicates when non-NULL.
+and `external_event_id` (optional, cross-system identification for future
+company portal integration). Filtered unique index on `external_event_id`
+prevents duplicates when non-NULL.
 
 Event create shape:
 
@@ -330,8 +333,8 @@ Event Out shape:
   "room_id": "00000000-0000-0000-0000-000000000000",
   "external_event_id": "EXT-2026-1234",
   "created_by": "00000000-0000-0000-0000-000000000000",
-  "created_at": "2026-12-03T10:00:00Z",
-  "updated_at": "2026-12-03T10:00:00Z",
+  "created_at": "2026-12-16T10:00:00Z",
+  "updated_at": "2026-12-16T10:00:00Z",
   "deleted_at": null
 }
 ```
@@ -351,10 +354,10 @@ Available events shape (returned by `GET /api/v1/events/available` and
 }
 ```
 
-## Attendance history
+### Attendance history
 
 | Need | Endpoint | Auth |
-| --- | --- | --- |
+|---|---|---|
 | Paginated history | `GET /api/v1/attendance?page=&page_size=&visitor_id=&event_type=&date_from=&date_to=&kiosk_id=` | `attendance:read` |
 | Detail | `GET /api/v1/attendance/{attendance_id}` | `attendance:read` |
 | Correct timestamp | `POST /api/v1/admin/attendance/{attendance_id}/correct` | `attendance:correct` (staff only) |
@@ -367,7 +370,7 @@ correction rows. `confidence_score` is a string in this list view.
 ## Reports
 
 | Need | Endpoint | Auth |
-| --- | --- | --- |
+|---|---|---|
 | Daily attendance report | `GET /api/v1/reports/attendance/daily` | `report:read` |
 | Monthly attendance report | `GET /api/v1/reports/attendance/monthly` | `report:read` |
 | Visitor activity report | `GET /api/v1/reports/visitors?search=&limit=` | `report:read` |
@@ -389,7 +392,7 @@ current month; visitor exports cap at 2000 rows. CSV is UTF-8 with BOM
 ## Administration
 
 | Area | Endpoints | Auth |
-| --- | --- | --- |
+|---|---|---|
 | Users | `GET/POST /api/v1/admin/users`, `PATCH /api/v1/admin/users/{user_id}` | `user:manage` |
 | Audit logs | `GET /api/v1/admin/audit-logs` | `audit:read` |
 | Consent/privacy | visitor consent endpoints | `privacy:manage` |
@@ -401,7 +404,7 @@ password, role, or active state revokes their sessions immediately.
 ## Face recognition kiosk workflow
 
 | Step | Endpoint | Auth |
-| --- | --- | --- |
+|---|---|---|
 | Liveness pre-check | `POST /api/v1/face/liveness` | Kiosk token or staff JWT (`face:identify`) |
 | Identify visitor | `POST /api/v1/face/identify` | Kiosk token or staff JWT (`face:identify`) |
 | Verify a known visitor | `POST /api/v1/face/verify` | Kiosk token or staff JWT (`face:verify`) |
@@ -432,11 +435,13 @@ room (if any).
 ## Kiosk management
 
 | Need | Endpoint | Auth |
-| --- | --- | --- |
+|---|---|---|
 | List kiosks | `GET /api/v1/kiosks?page=&page_size=&is_active=` | `kiosk:read` |
 | Kiosk detail | `GET /api/v1/kiosks/{kiosk_id}` | `kiosk:read` |
 | Register kiosk | `POST /api/v1/kiosks` | `kiosk:manage` |
 | Enable/disable kiosk | `PATCH /api/v1/kiosks/{kiosk_id}/status` | `kiosk:manage` |
+| Get kiosk settings | `GET /api/v1/kiosks/{kiosk_id}/settings` | `kiosk:manage` |
+| Update kiosk settings | `PUT /api/v1/kiosks/{kiosk_id}/settings` | `kiosk:manage` |
 
 The creation response contains `device_token` once. Build a one-time
 "provisioning" screen that shows the token and requires the operator to copy it
@@ -448,6 +453,38 @@ Kiosk room assignment: kiosks can be assigned to a `room_id` via server-side
 logic. The kiosk's `room_id` determines which event/room the visitor is
 checking into during face-based check-in. If a kiosk has no `room_id`,
 check-in defaults to events active today.
+
+### Kiosk settings and device metadata
+
+`GET /api/v1/kiosks/{kiosk_id}/settings` (staff `kiosk:manage`) returns the
+persisted kiosk settings:
+
+```json
+{
+  "match_threshold": 0.6,
+  "liveness_enabled": true,
+  "auto_reset_seconds": 30
+}
+```
+
+`PUT /api/v1/kiosks/{kiosk_id}/settings` (staff `kiosk:manage`) updates only
+the provided fields. Validation constraints:
+
+- `match_threshold`: number, `0 < value <= 1`
+- `liveness_enabled`: boolean
+- `auto_reset_seconds`: integer, `1 <= value <= 3600`
+
+Invalid values are rejected with `422`. Missing kiosks return `404`.
+Kiosk identity, `kiosk_code`, and the device token cannot be changed through
+these endpoints.
+
+Kiosk responses (list/detail/create) also include `device_type` (nullable
+string, `None` for existing records), plus the persisted settings
+`match_threshold`, `liveness_enabled`, and `auto_reset_seconds`.
+
+These settings are persisted centrally on the kiosk record. They are not yet
+consumed by the runtime face recognition / liveness workflows (which use the
+global configuration); see the GAP 5 final report for the limitation.
 
 ## Data dependencies between modules
 
@@ -530,7 +567,7 @@ These are not present in the backend today. Do not build UI that assumes them.
 
 ## Verified vs unverified in this task
 
-- Verified live: `/health`, `/ready`, `/openapi.json` (43 operations / 43
+- Verified live: `/health`, `/ready`, `/openapi.json` (45 operations / 45
   paths), `/docs`, CORS preflight, 401/404/422 envelopes.
 - Verified from source and tests: all endpoint contracts, RBAC, error codes,
   reporting behavior, and the SQL Server schema structure.

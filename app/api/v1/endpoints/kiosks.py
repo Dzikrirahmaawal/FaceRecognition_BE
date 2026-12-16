@@ -10,7 +10,7 @@ from app.core.database import get_db
 from app.core.permissions import Permission
 from app.models.user import User
 from app.schemas.common import pagination_meta, success_payload
-from app.schemas.kiosk import KioskCreate, KioskOut, KioskStatusUpdate
+from app.schemas.kiosk import KioskCreate, KioskOut, KioskSettings, KioskSettingsUpdate, KioskStatusUpdate
 from app.services import kiosk_service
 
 router = APIRouter(prefix="/kiosks", tags=["Kiosks"])
@@ -79,4 +79,38 @@ def set_kiosk_status(
     return success_payload(
         data=KioskOut.model_validate(kiosk).model_dump(mode="json"),
         message="Kiosk status updated",
+    )
+
+
+@router.get("/{kiosk_id}/settings")
+def get_kiosk_settings(
+    kiosk_id: uuid.UUID,
+    _: User = Depends(require_permissions(Permission.KIOSK_MANAGE)),
+    db: Session = Depends(get_db),
+):
+    settings = kiosk_service.get_kiosk_settings(db, kiosk_id)
+    return success_payload(
+        data=settings.model_dump(mode="json"),
+        message="Kiosk settings retrieved",
+    )
+
+
+@router.put("/{kiosk_id}/settings")
+def update_kiosk_settings(
+    kiosk_id: uuid.UUID,
+    payload: KioskSettingsUpdate,
+    request: Request,
+    user: User = Depends(require_permissions(Permission.KIOSK_MANAGE)),
+    db: Session = Depends(get_db),
+):
+    settings = kiosk_service.update_kiosk_settings(
+        db,
+        kiosk_id=kiosk_id,
+        data=payload,
+        actor=user,
+        ip_address=_ip(request),
+    )
+    return success_payload(
+        data=settings.model_dump(mode="json"),
+        message="Kiosk settings updated",
     )
