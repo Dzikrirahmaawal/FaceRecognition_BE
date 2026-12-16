@@ -5,6 +5,7 @@ from datetime import datetime
 from typing import TYPE_CHECKING
 
 from sqlalchemy import Boolean, Date, DateTime, ForeignKey, Index, Numeric, Unicode, text
+import sqlalchemy as sa
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.core.types import GUID, EnumString, utcnow
@@ -74,6 +75,8 @@ class AttendanceLog(Base):
     )
     # Max format: "{visit_uuid}:{event_uuid}:CHECK_IN" = 36+1+36+1+8 = 82 chars.
     event_unique_key: Mapped[str | None] = mapped_column(Unicode(128), nullable=True)
+    meeting_source: Mapped[str | None] = mapped_column(sa.String(10), nullable=True)
+    external_meeting_id: Mapped[str | None] = mapped_column(sa.String(36), nullable=True)
 
     visit: Mapped["Visit"] = relationship(back_populates="attendance_logs", lazy="joined")
     visitor: Mapped["Visitor"] = relationship(back_populates="attendance_logs", lazy="joined")

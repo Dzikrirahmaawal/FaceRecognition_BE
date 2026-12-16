@@ -3,12 +3,14 @@ from __future__ import annotations
 import logging
 import uuid
 from datetime import datetime
+from zoneinfo import ZoneInfo
 
 from sqlalchemy import extract, func, or_, text
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from app.core.exceptions import NotFoundError, ValidationAppError
+from app.core.config import settings
+from app.core.exceptions import ConflictError, NotFoundError, AppError, ValidationAppError
 from app.core.types import utcnow
 from app.models.ruang_rapat import RuangRapat
 from app.models.user import User
@@ -17,6 +19,16 @@ from app.services import audit_service
 
 APPROVED_STATUS = "DISETUJUI"
 logger = logging.getLogger("app")
+
+
+def _assert_not_production(db: Session, operation: str) -> None:
+    """Raise AppError if the current data source is production (read-only)."""
+    if settings.RUANG_RAPAT_DATA_SOURCE == "production":
+        raise AppError(
+            f"{operation} tidak diizinkan pada koneksi production read-only",
+            status_code=503,
+            error_code="RUANG_RAPAT_PROD_READ_ONLY",
+        )
 
 
 def _record_audit(
@@ -98,6 +110,78 @@ def _naive(value: datetime) -> datetime:
 
 def _is_approved(status: str | None) -> bool:
     return (status or "").strip().upper() == APPROVED_STATUS
+
+def _validate_portal_meeting_for_checkin(
+    ruang_db: Session, external_meeting_id: str
+) -> bool:
+    """Validate a Portal meeting for check-in.
+
+    Checks via the provided ruang_db Session (obtained from get_ruang_rapat_db()):
+    - Meeting exists in dbo.RuangRapat
+    - IsActive = 1
+    - Verifikasi = 'DISETUJUI' (approved)
+    - Meeting date is today (in Asia/Jakarta timezone)
+
+    Returns True if valid, raises ConflictError otherwise.
+    """
+    if not settings.RUANG_RAPAT_PORTAL_ENABLED:
+        raise ConflictError(
+            "Portal feature is not enabled",
+            error_code="PORTAL_NOT_ENABLED",
+        )
+
+    # Query the approved meeting from the provided ruang_db Session
+    try:
+        row = ruang_db.execute(
+            text(
+                "SELECT RuangRapatPTPNVIIIId, NamaKegiatan, TanggalMulai, TanggalSelesai, "
+                "JumlahPeserta, Verifikasi, IsActive "
+                "FROM dbo.RuangRapat "
+                "WHERE RuangRapatPTPNVIIIId = :id AND IsActive = 1"
+            ),
+            {"id": external_meeting_id},
+        ).first()
+    except Exception as exc:
+        raise ConflictError(
+            "Portal database error",
+            error_code="RUANG_RAPAT_DB_UNAVAILABLE",
+        ) from exc
+
+    if row is None:
+        raise ConflictError(
+            "Portal meeting not found or not active",
+            error_code="RUANG_RAPAT_MEETING_NOT_FOUND",
+        )
+
+    # Check approval status: Verifikasi must be 'DISETUJUI'
+    verifikasi = str(row.Verifikasi).strip().upper() if row.Verifikasi else ""
+    if verifikasi != "DISETUJUI":
+        raise ConflictError(
+            "Portal meeting is not approved",
+            error_code="RUANG_RAPAT_NOT_APPROVED",
+        )
+
+    # Validate meeting date is today in Jakarta timezone
+    tz = ZoneInfo(settings.TIMEZONE)
+    today = datetime.now(tz).date()
+    meeting_start = row.TanggalMulai
+    meeting_end = row.TanggalSelesai
+
+    # Handle both naive and aware datetimes
+    if hasattr(meeting_start, 'date'):
+        ms = meeting_start.date()
+        me = meeting_end.date() if hasattr(meeting_end, 'date') else ms
+    else:
+        ms = meeting_start
+        me = meeting_end
+
+    if not (ms <= today <= me):
+        raise ConflictError(
+            "Portal meeting is not scheduled for today",
+            error_code="EVENT_NOT_AVAILABLE",
+        )
+
+    return True
 
 
 def _apply(row: RuangRapat, data: RuangRapatUpsert) -> None:
@@ -235,6 +319,8 @@ def upsert_approved_booking(
             error_code="RUANG_RAPAT_NOT_APPROVED",
         )
 
+    _assert_not_production(db, "Upsert booking")
+
     booking_id = data.RuangRapatPTPNVIIIId
     if _is_mssql(db):
         try:
@@ -300,6 +386,7 @@ def deactivate_booking(
     ip_address: str | None,
     audit_db: Session | None = None,
 ) -> RuangRapatSyncOut:
+    _assert_not_production(db, "Delete booking")
     if _is_mssql(db):
         exists = db.execute(
             text("SELECT 1 FROM dbo.RuangRapat WHERE RuangRapatPTPNVIIIId = :id"),

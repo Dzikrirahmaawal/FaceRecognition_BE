@@ -30,6 +30,7 @@ class VisitorSummary(ORMModel):
     full_name: str
     company_name: str | None = None
     job_title: str | None = None
+    photo_url: str | None = None
 
 
 class VisitorOut(ORMModel):
@@ -38,9 +39,11 @@ class VisitorOut(ORMModel):
     full_name: str
     company_name: str | None = None
     job_title: str | None = None
+    photo_url: str | None = None
     department: str | None = None
     is_active: bool
     has_active_face_profile: bool = False
+    photo_url: str | None = None
     created_at: datetime
     updated_at: datetime
 

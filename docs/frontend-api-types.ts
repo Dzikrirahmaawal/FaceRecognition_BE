@@ -350,6 +350,7 @@ export interface VisitorOut {
   department?: string | null;
   is_active: boolean;
   has_active_face_profile: boolean;
+  photo_url?: string | null;
   created_at: string;
   updated_at: string;
 }

@@ -7,6 +7,7 @@ from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
+from fastapi.staticfiles import StaticFiles
 from sqlalchemy.exc import SQLAlchemyError
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
@@ -82,6 +83,12 @@ app.add_middleware(
     expose_headers=["X-Request-ID"],
     max_age=600,
 )
+
+# Serve visitor photos from static/photos directory
+import os
+from pathlib import Path
+project_root = Path(__file__).resolve().parent.parent
+app.mount("/static", StaticFiles(directory=str(project_root / "static" / "photos"), check_dir=False), name="visitor_photos")
 
 app.include_router(health.router)
 app.include_router(api_router, prefix=settings.API_V1_PREFIX)

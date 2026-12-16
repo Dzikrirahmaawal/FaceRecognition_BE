@@ -15,6 +15,8 @@ class CheckInRequest(BaseModel):
     kiosk_id: uuid.UUID | None = None
     visit_id: uuid.UUID | None = None
     event_id: uuid.UUID | None = None
+    external_meeting_id: str | None = None
+    meeting_source: str | None = None
     purpose: str | None = Field(default=None, max_length=255)
     method: AttendanceMethod = AttendanceMethod.MANUAL
     confidence_score: Decimal | None = Field(default=None, ge=0, le=1)
@@ -32,6 +34,9 @@ class AttendanceLogOut(ORMModel):
     is_correction: bool = False
     correction_of_id: uuid.UUID | None = None
     correction_reason: str | None = None
+    meeting_source: str | None = None
+    external_meeting_id: str | None = None
+    photo_url: str | None = None
     created_at: datetime
 
 

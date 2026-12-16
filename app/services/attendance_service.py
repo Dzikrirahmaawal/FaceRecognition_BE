@@ -49,6 +49,8 @@ def _response(
             "check_in_at": visit.check_in_at,
             "kiosk_id": log.kiosk_id,
             "event_id": log.event_id,
+            "meeting_source": log.meeting_source,
+            "external_meeting_id": log.external_meeting_id,
         },
         "meta": None,
     }
@@ -153,8 +155,19 @@ def check_in(
     _ensure_biometric_authorization(db, visitor.id, data.method)
 
 
-    event = None
-    if data.event_id is not None:
+    # Portal meeting check-in (GAP 1)
+    if data.meeting_source == "PORTAL" and data.external_meeting_id:
+        # Validate Portal meeting against dbo.RuangRapat via dedicated session
+        from app.core.ruang_rapat_database import get_ruang_rapat_db
+        from app.services.ruang_rapat_service import _validate_portal_meeting_for_checkin
+
+        ruang_db_gen = get_ruang_rapat_db()
+        ruang_db = next(ruang_db_gen)
+        try:
+            _validate_portal_meeting_for_checkin(ruang_db, data.external_meeting_id)
+        finally:
+            ruang_db.close()
+    elif data.event_id is not None:
         event = _validate_event_for_checkin(db, data.event_id)
         _validate_kiosk_room_for_event(db, effective_kiosk_id, event)
     else:
@@ -213,6 +226,28 @@ def check_in(
                 error_code="ALREADY_CHECKED_IN",
                 details={"visit_id": str(visit.id)},
             )
+    elif data.meeting_source == "PORTAL" and data.external_meeting_id:
+        # Portal meeting visit: reuse visit, update check_in_at
+        # Different Portal meetings on the same day are allowed;
+        # the database-level filtered unique index prevents same-meeting duplicates
+        visit = visits_repo.get_active_for_visitor(db, visitor.id, for_update=True)
+        if visit is None:
+            visit = Visit(
+                visitor_id=visitor.id,
+                purpose=data.purpose,
+                visit_status=VisitStatus.CHECKED_IN,
+                check_in_at=utcnow(),
+                active_visit_key=visitor.id,
+            )
+            visits_repo.add(db, visit)
+        elif visit.visit_status == VisitStatus.WAITING:
+            visit.visit_status = VisitStatus.CHECKED_IN
+            visit.check_in_at = utcnow()
+            visit.active_visit_key = visitor.id
+            if data.purpose and not visit.purpose:
+                visit.purpose = data.purpose
+        # If visit is already CHECKED_IN, allow (different meeting same day);
+        # the DB filtered unique index prevents same-meeting duplicates
     else:
         visit = visits_repo.get_active_for_visitor(db, visitor.id, for_update=True)
         if visit is not None and visit.visit_status == VisitStatus.CHECKED_IN:
@@ -251,12 +286,15 @@ def check_in(
 
 
     if data.event_id is None:
-        existing = attendance_repo.get_original_for_visit(db, visit.id, AttendanceEventType.CHECK_IN)
-        if existing is not None:
-            raise ConflictError(
-                "A CHECK_IN event already exists for this visit",
-                error_code="DUPLICATE_ATTENDANCE",
-            )
+        # Portal meetings: skip application-level duplicate check;
+        # the database filtered unique index prevents same-meeting duplicates
+        if not (data.meeting_source == "PORTAL" and data.external_meeting_id):
+            existing = attendance_repo.get_original_for_visit(db, visit.id, AttendanceEventType.CHECK_IN)
+            if existing is not None:
+                raise ConflictError(
+                    "A CHECK_IN event already exists for this visit",
+                    error_code="DUPLICATE_ATTENDANCE",
+                )
     else:
         start, end = report_service.day_bounds(report_service.local_today())
         duplicate = attendance_repo.get_event_check_in_for_visitor_day(
@@ -281,6 +319,8 @@ def check_in(
             if data.event_id is not None
             else f"{visit.id}:CHECK_IN"
         ),
+        meeting_source=data.meeting_source,
+        external_meeting_id=data.external_meeting_id,
         recorded_by_user_id=getattr(actor, "user_id", getattr(actor, "id", None)),
         event_id=data.event_id,
     )

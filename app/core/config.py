@@ -49,6 +49,24 @@ class Settings(BaseSettings):
     RUANG_RAPAT_DB_PASSWORD: str = ""
     RUANG_RAPAT_DB_DRIVER: str = "ODBC Driver 18 for SQL Server"
     RUANG_RAPAT_DATABASE_URL: str = ""
+    RUANG_RAPAT_DATA_SOURCE: str = "local"
+    RUANG_RAPAT_DATA_SOURCE_VALIDATE: bool = True
+
+    # Portal database connection configuration (read-only, lazy-initialized)
+    RUANG_RAPAT_PORTAL_ENABLED: bool = False
+    RUANG_RAPAT_PORTAL_HOST: str = ""
+    RUANG_RAPAT_PORTAL_PORT: int = 1433
+    RUANG_RAPAT_PORTAL_DATABASE: str = "SPDK_KanpusEF"
+    RUANG_RAPAT_PORTAL_USERNAME: str = ""
+    RUANG_RAPAT_PORTAL_PASSWORD: str = ""
+    RUANG_RAPAT_PORTAL_DRIVER: str = "ODBC Driver 18 for SQL Server"
+
+    RUANG_RAPAT_PROD_HOST: str = ""
+    RUANG_RAPAT_PROD_PORT: int = 1433
+    RUANG_RAPAT_PROD_DATABASE: str = "SPDK_KanpusEF"
+    RUANG_RAPAT_PROD_USERNAME: str = ""
+    RUANG_RAPAT_PROD_PASSWORD: str = ""
+    RUANG_RAPAT_PROD_DRIVER: str = "ODBC Driver 18 for SQL Server"
 
     CORS_ORIGINS: str = "http://localhost:8080,http://127.0.0.1:8080"
     MAX_UPLOAD_SIZE: int = 5 * 1024 * 1024
