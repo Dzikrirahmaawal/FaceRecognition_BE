@@ -141,7 +141,6 @@ Visit Out shape:
   "updated_at": "2026-12-16T10:00:00Z"
 }
 ```
-
 ### Attendance check-in
 
 | Need | Endpoint | Auth |
@@ -149,20 +148,29 @@ Visit Out shape:
 | Manual check-in (reception) | `POST /api/v1/attendance/check-in` with `method: "MANUAL"` | Staff JWT, `attendance:write` |
 | Face check-in | `POST /api/v1/attendance/check-in` with `method: "FACE"` | Staff JWT or kiosk token |
 
+**Check-in only (no check-out):** The system operates as **check-in only** (no check-out endpoint or UI for kiosk/operator flows). Visitors remain `CHECKED_IN` across different meetings or events on the same day. There is no public check-out action—any visit closing is automatic and internal, preserving all prior `attendance_logs`. The only exception is `POST /api/v1/visits/{visit_id}/cancel`, which is restricted to `SUPER_ADMIN` and terminates a visit entirely (not a check-out).
+
 Always send `Idempotency-Key` on retries. Reuse the same key only for the
 identical payload and only within the same operation. Handle
-`ALREADY_CHECKED_IN`, `ALREADY_CHECKED_OUT`, `NOT_CHECKED_IN`,
-`BIOMETRIC_AUTHORIZATION_REQUIRED`,
+`ALREADY_CHECKED_IN_EVENT` (duplicate check-in to the same event today),
+`ALREADY_CHECKED_IN` (duplicate check-in to the same visit / same meeting),
+`ALREADY_CHECKED_OUT`, `NOT_CHECKED_IN`,
+`NO_ACTIVE_VISIT`, `BIOMETRIC_AUTHORIZATION_REQUIRED`,
 `KIOSK_MISMATCH`, `ACTIVE_VISIT_EXISTS`, `DUPLICATE_ATTENDANCE`,
 `IDEMPOTENCY_KEY_REUSED`, and `IDEMPOTENCY_KEY_CONFLICT` with specific UI messages.
 A check-in can implicitly create a visit if the visitor has no active waiting visit.
 
+**Note on `meeting_source` casing:** The backend normalizes `meeting_source` via `.upper()`, so the FE may send either `"portal"` or `"PORTAL"`—both are accepted.
+
+Checking into a different event/meeting while already `CHECKED_IN` is allowed;
+only duplicate check-ins into the same event/meeting are rejected.
+
 ### Attendance check-out
 
-| Need | Endpoint | Auth |
-|---|---|---|
-| Manual check-out | `POST /api/v1/attendance/check-out` with `method: "MANUAL"` | Staff JWT or kiosk token |
-| Face check-out | `POST /api/v1/attendance/check-out` with `method: "FACE"` | Staff JWT or kiosk token |
+The system is check-in only—there is no public `POST /api/v1/attendance/check-out`
+endpoint for kiosk/operator flows. The `POST /api/v1/attendance/check-out` endpoint
+is not implemented for general use. Visitors remain `CHECKED_IN`; any visit closure
+is internal/daily cleanup only.
 
 ### Events management
 
@@ -381,6 +389,14 @@ meeting data. The intended data relationships are:
   field from UI when null).
 - Port synchronization logic will be added in a future integration effort.
 
+**Portal check-in behavior:** When `meeting_source` is `"PORTAL"` and
+`external_meeting_id` is provided, the system allows a visitor with an active
+`CHECKED_IN` visit to check into a different `external_meeting_id` on the same
+day. Only duplicate check-ins into the exact same `external_meeting_id` are
+rejected with `409 ALREADY_CHECKED_IN_EVENT`. The `event_id` field in the
+check-in payload is optional for portal meetings; the `external_meeting_id`
+identifies the specific meeting.
+
 ## Current backend limitations and gaps
 
 These are not present in the backend today. Do not build UI that assumes them.
@@ -440,3 +456,45 @@ These are not present in the backend today. Do not build UI that assumes them.
 > `events.external_event_id` are reserved for future portal integration. The
 > frontend should not assume these fields are always populated. Coordinate with
 > company IT for portal integration details and timeline.
+
+## Q&A: Backend Alignment for Check-In Multi-Meeting
+
+**Q1: How does multi-meeting check-in work without a check-out endpoint?**
+A: The system is check-in only. Visitors remain `CHECKED_IN` across different meetings/events on the same day. The active `visit` record is reused (updating `check_in_at` and `purpose`), and `event_unique_key` ensures per-event/external_meeting_id uniqueness. Only duplicate check-ins into the **same** event/meeting are rejected.
+
+**Q2: How does `event_unique_key` prevent collisions between different portal meetings?**
+A: `event_unique_key` is generated as:
+- `f"{visit.id}:{data.event_id}:CHECK_IN"` for local events
+- `f"{visit.id}:{data.external_meeting_id}:CHECK_IN"` for portal meetings
+Because `visit.id` is unique per visitor and the key always includes the meeting/acara identifier, two different portal meetings (e.g., `'MEET-001'` and `'MEET-002'`) have different keys and never collide on the DB unique index (SQLite/MSSQL).
+
+**Q3: What happens when a CHECKED_IN visitor checks into a different event/meeting?**
+A: Check-in succeeds (201 Created). The visit is updated (`check_in_at` refreshed, `purpose` if provided), a new `AttendanceLog` is created with a different `event_unique_key`, and no 409 is returned. Only check-in into the **same** event/meeting triggers `409 ALREADY_CHECKED_IN_EVENT`.
+
+**Q4: How should FE send `meeting_source` and `external_meeting_id`?**
+A: `CheckInRequest` includes `meeting_source?: string | null` and `external_meeting_id?: string | null`. The backend normalizes via `.upper()`, so FE may send `"portal"` or `"PORTAL"`. Both are accepted.
+
+**Q5: What error codes apply to multi-meeting check-in?**
+A: `201 Created` (success), `409 ALREADY_CHECKED_IN_EVENT` (same event today), `409 ALREADY_CHECKED_IN` (same visit already has CHECK_IN log), `409 ALREADY_CHECKED_IN_EVENT` (portal: same `external_meeting_id`), `DUPLICATE_ATTENDANCE` (concurrent constraint), `IDEMPOTENCY_KEY_REUSED` (key already used).
+
+**Q5 Lanjutan: How should FE handle 409 errors?**
+A:
+- `ALREADY_CHECKED_IN_EVENT`: Show 'Sudah check-in ke acara ini hari ini' and avoid re-check-in.
+- `ALREADY_CHECKED_IN`: Show 'Sudah check-in' and verify if visit already has CHECK_IN log.
+- `201`: Refresh UI with latest check-in data.
+
+**Q5 Lanjutan: Bagaimana FE menangani error 409 dari check-in multi-meeting?**
+
+**Q6: How does `/face/identify` report active visit details?**
+A: Returns `match_status`, `active_visit_id` (UUID or null), and `active_visit_status` (`'CHECKED_IN'` or `'WAITING'` or null). If the visitor has no active visit, both are null. FE can use `active_visit_id` to determine whether to proceed directly to check-in or show that the visitor is already checked into another meeting.
+
+**Q7: Is there a public check-out endpoint for kiosk/operator flows?**
+A: **No.** The system is check-in only. There is no `POST /api/v1/attendance/check-out` for general use. Visitors remain `CHECKED_IN`; any visit closure is automatic/internal daily cleanup. The only related endpoint is `POST /api/v1/visits/{visit_id}/cancel`, restricted to `SUPER_ADMIN` only (terminates a visit entirely, not a check-out).
+
+**Q7 Lanjutan: Bagaimana jika perlu penutupan visit?**
+A: hanya melalui admin endpoint `cancel` untuk SUPER_ADMIN, bukan check-out dari frontend.
+
+**Q8: How do reports handle visitors who check into different events/meetings on the same day without check-out?**
+A: Reports query `attendance_logs` directly. Each check-in creates a new `attendance_log` with `event_id`/`external_meeting_id`. Daily/monthly reports count check-ins based on these fields. Visitor reports show `visit_count` and `last_visit_at` from the `visit` record. No check-out is needed—each check-in is a new entity for that day, and DB unique constraints prevent truly duplicate check-ins.
+
+**Portal integration:** The company portal API is under development. `external_room_id` and `external_event_id` are reserved for future integration. Do not build frontend logic assuming these fields are always populated. Coordinate with company IT for integration details and timeline.

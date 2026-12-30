@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 from tests.helpers import enroll_visitor, make_face_image
+from app.models.visit import Visit
+from app.models.attendance import AttendanceEventType
 
 
 async def _manual_visitor(client, admin_headers) -> dict:
@@ -184,3 +186,175 @@ async def _create_event(client, admin_headers, *, name="Event A", starts_at="202
     )
     assert response.status_code == 201, response.text
     return response.json()["data"]
+# --- New Test 8: Duplicate check-in into the same event ---
+async def test_duplicate_check_in_same_event(client, staff_headers, db):
+    from app.models.event import Event
+    from app.models.kiosk import Kiosk
+    from datetime import datetime, timedelta, date
+    import uuid
+
+    today = date.today()
+    fixed_room_id = uuid.UUID("11111111-1111-1111-1111-111111111111")
+    kiosk = Kiosk(
+        kiosk_code="TEST-KIOSK-01",
+        device_name="Test Kiosk",
+        location="Test Location",
+        device_token_hash="a" * 64,
+        room_id=fixed_room_id,
+        is_active=True,
+    )
+    db.add(kiosk)
+    db.commit()
+    db.refresh(kiosk)
+    event = Event(
+        name="Test Event",
+        description="Test event for duplicate check-in",
+        location="Test Room",
+        room_id=fixed_room_id,
+        starts_at=datetime.combine(today, datetime.min.time()) + timedelta(hours=9),
+        ends_at=datetime.combine(today, datetime.min.time()) + timedelta(hours=11),
+    )
+    db.add(event)
+    db.commit()
+    db.refresh(event)
+    enrolled = await enroll_visitor(client, staff_headers, seed=71)
+    visitor_id = enrolled["visitor"]["id"]
+    check_in = await client.post(
+        "/api/v1/attendance/check-in",
+        headers=staff_headers,
+        json={"visitor_id": visitor_id, "method": "FACE", "confidence_score": 0.93, "event_id": str(event.id), "kiosk_id": str(kiosk.id)},
+    )
+    assert check_in.status_code == 201, check_in.text
+    data = check_in.json()["data"]
+    assert data["event_type"] == "CHECK_IN"
+    assert data["event_id"] == str(event.id)
+    duplicate = await client.post(
+        "/api/v1/attendance/check-in",
+        headers=staff_headers,
+        json={"visitor_id": visitor_id, "method": "FACE", "confidence_score": 0.93, "event_id": str(event.id), "kiosk_id": str(kiosk.id)},
+    )
+    assert duplicate.status_code == 409, duplicate.text
+    assert duplicate.json()["error_code"] == "ALREADY_CHECKED_IN_EVENT"
+
+
+# --- New Test 9: Check-in to different event when already checked in ---
+async def test_check_in_different_event_when_already_checked_in(client, staff_headers, db):
+    from app.models.event import Event
+    from app.models.kiosk import Kiosk
+    from datetime import datetime, timedelta, date
+    import uuid
+
+    today = date.today()
+    fixed_room_id = uuid.UUID("22222222-2222-2222-2222-222222222222")
+    kiosk = Kiosk(
+        kiosk_code="TEST-KIOSK-02",
+        device_name="Test Kiosk",
+        location="Test Location",
+        device_token_hash="b" * 64,
+        room_id=fixed_room_id,
+        is_active=True,
+    )
+    db.add(kiosk)
+    db.commit()
+    db.refresh(kiosk)
+    event_a = Event(
+        name="Test Event A",
+        description="Test event A",
+        location="Test Room A",
+        room_id=fixed_room_id,
+        starts_at=datetime.combine(today, datetime.min.time()) + timedelta(hours=9),
+        ends_at=datetime.combine(today, datetime.min.time()) + timedelta(hours=11),
+    )
+    event_b = Event(
+        name="Test Event B",
+        description="Test event B",
+        location="Test Room B",
+        room_id=fixed_room_id,
+        starts_at=datetime.combine(today, datetime.min.time()) + timedelta(hours=9),
+        ends_at=datetime.combine(today, datetime.min.time()) + timedelta(hours=11),
+    )
+    db.add_all([event_a, event_b])
+    db.commit()
+    enrolled = await enroll_visitor(client, staff_headers, seed=72)
+    visitor_id = enrolled["visitor"]["id"]
+    check_in_a = await client.post(
+        "/api/v1/attendance/check-in",
+        headers=staff_headers,
+        json={"visitor_id": visitor_id, "method": "FACE", "confidence_score": 0.93, "event_id": str(event_a.id), "kiosk_id": str(kiosk.id)},
+    )
+    assert check_in_a.status_code == 201, check_in_a.text
+    check_in_b = await client.post(
+        "/api/v1/attendance/check-in",
+        headers=staff_headers,
+        json={"visitor_id": visitor_id, "method": "FACE", "confidence_score": 0.93, "event_id": str(event_b.id), "kiosk_id": str(kiosk.id)},
+    )
+    assert check_in_b.status_code == 201, check_in_b.text
+    data = check_in_b.json()["data"]
+    assert data["event_id"] == str(event_b.id)
+
+
+# --- New Test 10: Re-checking in after check-out ---
+async def test_re_check_in_after_check_out(client, staff_headers, db):
+    from app.models.event import Event
+    from app.models.kiosk import Kiosk
+    from datetime import datetime, timedelta, date
+    from app.models.visit import VisitStatus
+    from app.models.attendance import AttendanceLog
+    import uuid
+
+    today = date.today()
+    fixed_room_id = uuid.UUID("44444444-4444-4444-4444-444444444444")
+    kiosk = Kiosk(
+        kiosk_code="TEST-KIOSK-03",
+        device_name="Test Kiosk",
+        location="Test Location",
+        device_token_hash="c" * 64,
+        room_id=fixed_room_id,
+        is_active=True,
+    )
+    db.add(kiosk)
+    db.commit()
+    db.refresh(kiosk)
+    event = Event(
+        name="Test Event",
+        description="Test event for re-check-in",
+        location="Test Room",
+        room_id=fixed_room_id,
+        starts_at=datetime.combine(today, datetime.min.time()) + timedelta(hours=9),
+        ends_at=datetime.combine(today, datetime.min.time()) + timedelta(hours=11),
+    )
+    db.add(event)
+    db.commit()
+    db.refresh(event)
+    enrolled = await enroll_visitor(client, staff_headers, seed=73)
+    visitor_id = enrolled["visitor"]["id"]
+    check_in = await client.post(
+        "/api/v1/attendance/check-in",
+        headers=staff_headers,
+        json={"visitor_id": visitor_id, "method": "FACE", "confidence_score": 0.93, "event_id": str(event.id), "kiosk_id": str(kiosk.id)},
+    )
+    assert check_in.status_code == 201, check_in.text
+    from app.models.visit import VisitStatus
+    visit = db.query(Visit).filter(Visit.visitor_id == visitor_id).first()
+    assert visit is not None
+    assert visit.visit_status == VisitStatus.CHECKED_IN
+    from app.models.attendance import AttendanceLog
+    log = db.query(AttendanceLog).filter(
+        AttendanceLog.visit_id == visit.id,
+        AttendanceLog.event_type == AttendanceEventType.CHECK_IN,
+        AttendanceLog.is_correction == False,
+    ).first()
+    assert log is not None
+    visit.visit_status = VisitStatus.CHECKED_OUT
+    visit.active_visit_key = None
+    log.event_type = AttendanceEventType.CHECK_OUT
+    log.event_timestamp = datetime.now()
+    db.commit()
+    re_check_in = await client.post(
+        "/api/v1/attendance/check-in",
+        headers=staff_headers,
+        json={"visitor_id": visitor_id, "method": "FACE", "confidence_score": 0.93, "event_id": str(event.id), "kiosk_id": str(kiosk.id)},
+    )
+    assert re_check_in.status_code == 201, re_check_in.text
+    data = re_check_in.json()["data"]
+    assert data["visit_status"] == "CHECKED_IN"

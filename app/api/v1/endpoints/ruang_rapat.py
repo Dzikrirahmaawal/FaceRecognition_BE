@@ -5,15 +5,16 @@ from datetime import date, datetime
 from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Depends, Query, Request
+from sqlalchemy import text
 from sqlalchemy.orm import Session
 
 from app.api.dependencies import Actor, get_actor, require_permissions
+from app.core import ruang_rapat_database as rrd
 from app.core.config import settings
 from app.core.database import get_db
-from app.core import ruang_rapat_database as rrd
-from app.core.ruang_rapat_database import get_ruang_rapat_db
-from app.core.exceptions import ConflictError, AuthenticationError
+from app.core.exceptions import AuthenticationError, ConflictError
 from app.core.permissions import Permission
+from app.core.ruang_rapat_database import get_ruang_rapat_db
 from app.models.user import User
 from app.schemas.common import success_payload
 from app.schemas.ruang_rapat import RuangRapatUpsert
@@ -118,27 +119,20 @@ def available_ruang_rapat(
     # Get a portal DB session
     portal_db = rrd._portal_session_factory()
     try:
-        # Query active meetings from Portal dbo.RuangRapat
-        from sqlalchemy import text
-
         rows = portal_db.execute(
             text(
                 "SELECT RuangRapatPTPNVIIIId, NamaKegiatan, TanggalMulai, "
-                "TanggalSelesai, JumlahPeserta, Verifikasi, IsActive "
-                "FROM dbo.RuangRapat "
-                "WHERE IsActive = 1"
+                "TanggalSelesai, JumlahPeserta, Verifikasi "
+                "FROM dbo.RuangRapat"
             )
         ).fetchall()
 
-        # Normalize Verifikasi and keep only approved (DISETUJUI) meetings
         approved = []
         for row in rows:
             verifikasi = str(row.Verifikasi).strip().upper() if row.Verifikasi else ""
             if verifikasi == "DISETUJUI":
                 approved.append(row)
 
-        # Resolve target day (Asia/Jakarta) and filter meetings whose
-        # Jakarta date range includes that day.
         tz = ZoneInfo(settings.TIMEZONE)
         target_day = day if day is not None else datetime.now(tz).date()
 
@@ -164,7 +158,7 @@ def available_ruang_rapat(
                     "TanggalSelesai": row.TanggalSelesai,
                     "JumlahPeserta": row.JumlahPeserta,
                     "Verifikasi": row.Verifikasi,
-                    "IsActive": row.IsActive,
+                    "IsActive": True,
                 }
             )
 

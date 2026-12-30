@@ -449,6 +449,13 @@ export interface CheckInRequest {
   visitor_id: string;
   kiosk_id?: string | null;
   visit_id?: string | null;
+  event_id?: string | null;
+  /** Required when meeting_source is "PORTAL". Accepted values: "portal" or "PORTAL"
+  (backend normalizes via .upper()). */
+  external_meeting_id?: string | null;
+/** Required when meeting_source is "PORTAL". Accepted values: "portal" or "PORTAL"
+  (backend normalizes via .upper()). */
+  meeting_source?: string | null;
   purpose?: string | null;
 
   method?: AttendanceMethod;
@@ -641,8 +648,9 @@ export type ApiErrorCode =
   | "VISIT_ALREADY_CANCELLED"
   | "VISIT_ALREADY_CLOSED"
   | "VISIT_CHECKOUT_REQUIRED"
-  | "ALREADY_CHECKED_IN"
-  | "ALREADY_CHECKED_OUT"
+| "ALREADY_CHECKED_IN_EVENT"
+   | "ALREADY_CHECKED_IN"
+   | "ALREADY_CHECKED_OUT"
   | "NOT_CHECKED_IN"
   | "NO_ACTIVE_VISIT"
   | "ACTIVE_VISIT_EXISTS"
