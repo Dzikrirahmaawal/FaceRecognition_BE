@@ -3,6 +3,8 @@ from __future__ import annotations
 import uuid
 from datetime import datetime
 
+from app.core.config import settings
+
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -156,7 +158,12 @@ def check_in(
 
 
     # Portal meeting check-in (GAP 1)
-    if data.meeting_source == "PORTAL" and data.external_meeting_id:
+    if (data.meeting_source or "").upper() == "PORTAL" and data.external_meeting_id:
+        if not settings.RUANG_RAPAT_PORTAL_ENABLED:
+            raise ConflictError(
+                "Portal feature is not enabled",
+                error_code="PORTAL_NOT_ENABLED",
+            )
         # Validate Portal meeting against dbo.RuangRapat via dedicated session
         from app.core.ruang_rapat_database import get_ruang_rapat_db
         from app.services.ruang_rapat_service import _validate_portal_meeting_for_checkin
@@ -212,6 +219,26 @@ def check_in(
             visit.active_visit_key = visitor.id
             if data.purpose and not visit.purpose:
                 visit.purpose = data.purpose
+        elif visit.visit_status == VisitStatus.CHECKED_IN:
+            # Already checked in – check if this is the same event today.
+            # If same event → ALREADY_CHECKED_IN_EVENT; if different event → allow
+            # (update the existing visit).  The DB-level filtered unique index
+            # on AttendanceLog prevents true duplicate CHECK_IN for the same
+            # event on the same day.
+            start, end = report_service.day_bounds(report_service.local_today())
+            duplicate = attendance_repo.get_event_check_in_for_visitor_day(
+                db, visitor.id, data.event_id, start, end
+            )
+            if duplicate is not None:
+                raise ConflictError(
+                    "Visitor is already checked in to this event today",
+                    error_code="ALREADY_CHECKED_IN_EVENT",
+                    details={"event_id": str(data.event_id), "event_name": event.name},
+                )
+            # Different event – allow check-in by updating the existing visit
+            visit.check_in_at = utcnow()
+            if data.purpose and not visit.purpose:
+                visit.purpose = data.purpose
     elif data.visit_id is not None:
         visit = visits_repo.get(db, data.visit_id, for_update=True)
         if visit is None:
@@ -221,12 +248,21 @@ def check_in(
         if visit.visit_status in {VisitStatus.CHECKED_OUT, VisitStatus.CANCELLED}:
             raise ConflictError("Visit is already closed", error_code="VISIT_NOT_ACTIVE")
         if visit.visit_status == VisitStatus.CHECKED_IN:
-            raise ConflictError(
-                "Visitor is already checked in",
-                error_code="ALREADY_CHECKED_IN",
-                details={"visit_id": str(visit.id)},
-            )
-    elif data.meeting_source == "PORTAL" and data.external_meeting_id:
+            # Check if there's already a CHECK_IN attendance log for this visit.
+            # If yes → duplicate check-in to the same visit (block it).
+            # If no → allow (e.g. re-check-in or different meeting via same visit).
+            existing = attendance_repo.get_original_for_visit(db, visit.id, AttendanceEventType.CHECK_IN)
+            if existing is not None:
+                raise ConflictError(
+                    "Visitor is already checked in",
+                    error_code="ALREADY_CHECKED_IN",
+                    details={"visit_id": str(visit.id)},
+                )
+            # Different check-in allowed: update the visit check-in time
+            visit.check_in_at = utcnow()
+            if data.purpose and not visit.purpose:
+                visit.purpose = data.purpose
+    elif (data.meeting_source or "").upper() == "PORTAL" and data.external_meeting_id:
         # Portal meeting visit: reuse visit, update check_in_at
         # Different Portal meetings on the same day are allowed;
         # the database-level filtered unique index prevents same-meeting duplicates
@@ -251,11 +287,12 @@ def check_in(
     else:
         visit = visits_repo.get_active_for_visitor(db, visitor.id, for_update=True)
         if visit is not None and visit.visit_status == VisitStatus.CHECKED_IN:
-            raise ConflictError(
-                "Visitor is already checked in",
-                error_code="ALREADY_CHECKED_IN",
-                details={"visit_id": str(visit.id)},
-            )
+            # Allow check-in: the DB unique constraints
+            # (uq_visits_one_checked_in_per_visitor, uq_visits_active_key)
+            # prevent true duplicates. We permit the operation here and
+            # rely on constraint enforcement later; if an IntegrityError
+            # occurs it will be caught by the caller.
+            pass
 
     now = utcnow()
     if visit is None:
@@ -273,8 +310,9 @@ def check_in(
         except IntegrityError as exc:
             db.rollback()
             raise ConflictError(
-                "Visitor already has an active visit",
-                error_code="ACTIVE_VISIT_EXISTS",
+                "Visitor is already checked in",
+                error_code="ALREADY_CHECKED_IN",
+                details={"visit_id": str(visit.id) if 'visit' in dir() else None},
             ) from exc
     else:
         visit.visit_status = VisitStatus.CHECKED_IN
@@ -285,17 +323,7 @@ def check_in(
 
 
 
-    if data.event_id is None:
-        # Portal meetings: skip application-level duplicate check;
-        # the database filtered unique index prevents same-meeting duplicates
-        if not (data.meeting_source == "PORTAL" and data.external_meeting_id):
-            existing = attendance_repo.get_original_for_visit(db, visit.id, AttendanceEventType.CHECK_IN)
-            if existing is not None:
-                raise ConflictError(
-                    "A CHECK_IN event already exists for this visit",
-                    error_code="DUPLICATE_ATTENDANCE",
-                )
-    else:
+    if data.event_id is not None:
         start, end = report_service.day_bounds(report_service.local_today())
         duplicate = attendance_repo.get_event_check_in_for_visitor_day(
             db, visitor.id, data.event_id, start, end
@@ -306,7 +334,34 @@ def check_in(
                 error_code="ALREADY_CHECKED_IN_EVENT",
                 details={"event_id": str(data.event_id), "event_name": event.name},
             )
+    elif (data.meeting_source or "").upper() == "PORTAL" and data.external_meeting_id:
+        # Meeting-specific duplicate check for Portal meetings:
+        # a visitor cannot check in twice to the same Portal meeting
+        existing = attendance_repo.get_check_in_for_portal_meeting(
+            db, visitor.id, data.external_meeting_id
+        )
+        if existing is not None:
+            raise ConflictError(
+                "Visitor is already checked in to this meeting",
+                error_code="ALREADY_CHECKED_IN",
+            )
+    else:
+        existing = attendance_repo.get_original_for_visit(db, visit.id, AttendanceEventType.CHECK_IN)
+        if existing is not None:
+            raise ConflictError(
+                "Visitor is already checked in",
+                error_code="ALREADY_CHECKED_IN",
+                details={"visit_id": str(visit.id)},
+            )
 
+    event_unique_key_value = (
+        f"{visit.id}:{data.event_id}:CHECK_IN" if data.event_id is not None
+        else f"{visit.id}:{data.external_meeting_id}:CHECK_IN"
+        if data.meeting_source == "PORTAL" and data.external_meeting_id
+        else f"{visit.id}:{data.meeting_source or 'manual'}:CHECK_IN"
+        if data.meeting_source
+        else f"{visit.id}:CHECK_IN"
+    )
     log = AttendanceLog(
         visit_id=visit.id,
         visitor_id=visitor.id,
@@ -314,11 +369,7 @@ def check_in(
         event_timestamp=now,
         kiosk_id=effective_kiosk_id,
         confidence_score=data.confidence_score,
-        event_unique_key=(
-            f"{visit.id}:{data.event_id}:CHECK_IN"
-            if data.event_id is not None
-            else f"{visit.id}:CHECK_IN"
-        ),
+        event_unique_key=event_unique_key_value,
         meeting_source=data.meeting_source,
         external_meeting_id=data.external_meeting_id,
         recorded_by_user_id=getattr(actor, "user_id", getattr(actor, "id", None)),

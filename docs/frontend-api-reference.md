@@ -274,13 +274,21 @@ Visit Out shape:
 | Manual check-in (reception) | `POST /api/v1/attendance/check-in` with `method: "MANUAL"` | Staff JWT, `attendance:write` |
 | Face check-in | `POST /api/v1/attendance/check-in` with `method: "FACE"` | Staff JWT or kiosk token |
 
+**Check-in only (no check-out):** The system operates as **check-in only** (no check-out endpoint or UI for kiosk/operators). Visitors remain `CHECKED_IN` across different meetings or events on the same day. There is no public check-out action—any visit closing is automatic and internal, preserving all prior `attendance_logs`. The only exception is `POST /api/v1/visits/{visit_id}/cancel`, which is restricted to `SUPER_ADMIN` and terminates a visit entirely (not a check-out).
+
 Always send `Idempotency-Key` on retries. Reuse the same key only for the
 identical payload and only within the same operation. Handle
-`ALREADY_CHECKED_IN`, `ALREADY_CHECKED_OUT`, `NOT_CHECKED_IN`,
+`ALREADY_CHECKED_IN_EVENT` (duplicate check-in to the same event today),
+`ALREADY_CHECKED_IN` (duplicate check-in to the same visit / same meeting),
+`ALREADY_CHECKED_OUT`, `NOT_CHECKED_IN`,
 `NO_ACTIVE_VISIT`, `BIOMETRIC_AUTHORIZATION_REQUIRED`,
 `KIOSK_MISMATCH`, `ACTIVE_VISIT_EXISTS`, `DUPLICATE_ATTENDANCE`,
 `IDEMPOTENCY_KEY_REUSED`, and `IDEMPOTENCY_KEY_CONFLICT` with specific UI messages.
 A check-in can implicitly create a visit if the visitor has no active waiting visit.
+
+**Note on `meeting_source` casing:** The backend normalizes `meeting_source` via `.upper()`, so the FE may send either `"portal"` or `"PORTAL"`—both are accepted.
+Checking into a different event/meeting while already `CHECKED_IN` is allowed;
+only duplicate check-ins into the same event/meeting are rejected.
 
 ### Attendance check-out
 

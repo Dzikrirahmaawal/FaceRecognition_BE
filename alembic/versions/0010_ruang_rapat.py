@@ -4,7 +4,6 @@ from typing import Sequence, Union
 
 import sqlalchemy as sa
 from alembic import op
-from sqlalchemy import inspect
 
 revision: str = "0010_ruang_rapat"
 down_revision: Union[str, None] = "0009_event_participants"
@@ -14,10 +13,18 @@ depends_on: Union[str, Sequence[str], None] = None
 
 def upgrade() -> None:
     bind = op.get_bind()
-    inspector = inspect(bind)
-    if "RuangRapat" in inspector.get_table_names() or "ruangrapat" in [
-        name.lower() for name in inspector.get_table_names()
-    ]:
+    # Schema-aware existence check for dbo.RuangRapat in SQL Server.
+    # If the table already exists under the dbo schema, skip all DDL
+    # to preserve the pre-existing table and its data.
+    result = bind.execute(
+        sa.text(
+            "SELECT TABLE_NAME FROM INFORMATION_SCHEMA.TABLES "
+            "WHERE TABLE_SCHEMA = 'dbo' AND TABLE_NAME = 'RuangRapat'"
+        )
+    ).scalar()
+    if result is not None:
+        # dbo.RuangRapat already exists — return immediately without
+        # creating, altering, or indexing the table.
         return
 
     op.create_table(
@@ -50,11 +57,8 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
-    bind = op.get_bind()
-    inspector = inspect(bind)
-    names = inspector.get_table_names()
-    if "RuangRapat" not in names and "ruangrapat" not in [name.lower() for name in names]:
-        return
-    op.drop_index("IX_RuangRapat_Verifikasi_IsActive", table_name="RuangRapat")
-    op.drop_index("IX_RuangRapat_TanggalMulai", table_name="RuangRapat")
-    op.drop_table("RuangRapat")
+    # Downgrade is intentionally a no-op.
+    # The dbo.RuangRapat table predates AgroPresence and must be preserved.
+    # Any attempt to drop or modify this table would destroy pre-existing
+    # data and is therefore prohibited. This downgrade does nothing.
+    pass

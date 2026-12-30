@@ -91,6 +91,21 @@ def get_event_check_in_for_visitor_day(
     return db.scalars(stmt.order_by(AttendanceLog.event_timestamp.asc())).first()
 
 
+def get_check_in_for_portal_meeting(
+    db: Session,
+    visitor_id: uuid.UUID,
+    external_meeting_id: str,
+) -> AttendanceLog | None:
+    stmt = select(AttendanceLog).where(
+        AttendanceLog.visitor_id == visitor_id,
+        AttendanceLog.meeting_source == "PORTAL",
+        AttendanceLog.external_meeting_id == external_meeting_id,
+        AttendanceLog.event_type == AttendanceEventType.CHECK_IN,
+        AttendanceLog.is_correction == false(),
+    )
+    return db.scalars(stmt.order_by(AttendanceLog.event_timestamp.desc())).first()
+
+
 def get_open_check_ins(
     db: Session,
     visitor_id: uuid.UUID,

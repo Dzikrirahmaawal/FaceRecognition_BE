@@ -19,6 +19,7 @@ logger = logging.getLogger("app")
 _engine: Engine | None = None
 _session_factory: sessionmaker | None = None
 _schema_ready = False
+_schema_lock = threading.Lock()
 _sql_lock = threading.Lock()
 
 # Portal database engine and session factory (read-only, lazy-initialized)
@@ -34,8 +35,35 @@ def uses_remote_ruang_rapat() -> bool:
     return bool(settings.RUANG_RAPAT_DB_ENABLED and settings.ruang_rapat_database_url)
 
 
+def is_portal_session(db: Session) -> bool:
+    """Return True if the given SQLAlchemy Session is bound to the portal database."""
+    if not settings.RUANG_RAPAT_PORTAL_ENABLED:
+        return False
+    bind = db.get_bind()
+    if bind is None:
+        return False
+    if _portal_engine is not None and bind is _portal_engine:
+        return True
+    portal_db = (settings.RUANG_RAPAT_PORTAL_DATABASE or "").strip().lower()
+    current_db = (getattr(bind.url, "database", None) or "").strip().lower()
+    return bool(portal_db and current_db == portal_db)
+
+
 def _odbc_value(value: str) -> str:
     return "{" + value.replace("}", "}}") + "}"
+
+
+def _build_portal_connection_string() -> str:
+    # Tetap gunakan Encrypt=yes agar enkripsi aktif; TrustServerCertificate=yes
+    # dipakai jika sertifikat internal belum masuk trust store Linux Mint.
+    return (
+        f"DRIVER={_odbc_value(settings.RUANG_RAPAT_PORTAL_DRIVER)};"
+        f"SERVER={settings.RUANG_RAPAT_PORTAL_HOST},{settings.RUANG_RAPAT_PORTAL_PORT};"
+        f"DATABASE={_odbc_value(settings.RUANG_RAPAT_PORTAL_DATABASE)};"
+        f"UID={_odbc_value(settings.RUANG_RAPAT_PORTAL_USERNAME)};"
+        f"PWD={_odbc_value(settings.RUANG_RAPAT_PORTAL_PASSWORD)};"
+        "Encrypt=yes;TrustServerCertificate=yes;"
+    )
 
 
 def _connect_ruang_rapat():
@@ -45,6 +73,7 @@ def _connect_ruang_rapat():
             status_code=503,
             error_code="RUANG_RAPAT_DB_NOT_CONFIGURED",
         )
+
     connection_string = (
         f"DRIVER={_odbc_value(settings.RUANG_RAPAT_DB_DRIVER)};"
         f"SERVER={settings.RUANG_RAPAT_DB_HOST},{settings.RUANG_RAPAT_DB_PORT};"
@@ -58,6 +87,7 @@ def _connect_ruang_rapat():
 
 def get_ruang_rapat_engine() -> Engine:
     global _engine, _session_factory
+
     if _engine is None:
         url = settings.ruang_rapat_database_url
         if not url:
@@ -66,6 +96,7 @@ def get_ruang_rapat_engine() -> Engine:
                 status_code=503,
                 error_code="RUANG_RAPAT_DB_NOT_CONFIGURED",
             )
+
         _engine = create_engine(
             "mssql+pyodbc://",
             creator=_connect_ruang_rapat,
@@ -84,18 +115,37 @@ def get_ruang_rapat_engine() -> Engine:
             autocommit=False,
             expire_on_commit=False,
         )
+
     return _engine
 
 
 def ensure_ruang_rapat_schema() -> None:
     global _schema_ready
+
     if _schema_ready or not uses_remote_ruang_rapat():
         return
+
     with _schema_lock:
         if _schema_ready:
             return
-        sql = SQL_PATH.read_text(encoding="utf-8")
+
         engine = get_ruang_rapat_engine()
+        # Schema-aware check: if dbo.RuangRapat already exists under the dbo schema,
+        # skip all CREATE/ALTER/INDEX operations to preserve the pre-existing table.
+        with engine.begin() as connection:
+            result = connection.execute(
+                text(
+                    "SELECT TABLE_NAME FROM INFORMATION_SCHEMA.TABLES "
+                    "WHERE TABLE_SCHEMA = 'dbo' AND TABLE_NAME = 'RuangRapat'"
+                )
+            ).scalar()
+        if result is not None:
+            # dbo.RuangRapat already exists — mark as ready and return immediately.
+            # The SQL initialization script will not be read or executed.
+            _schema_ready = True
+            return
+
+        sql = SQL_PATH.read_text(encoding="utf-8")
         try:
             with engine.begin() as connection:
                 cursor = connection.connection.dbapi_connection.cursor()
@@ -113,39 +163,36 @@ def ensure_ruang_rapat_schema() -> None:
                 status_code=503,
                 error_code="RUANG_RAPAT_DB_UNAVAILABLE",
             ) from exc
+
         if not exists:
             raise AppError(
                 "Tabel dbo.RuangRapat belum tersedia",
                 status_code=503,
                 error_code="RUANG_RAPAT_TABLE_MISSING",
             )
+
         _schema_ready = True
 
 
 def _init_portal_engine() -> None:
     global _portal_engine, _portal_session_factory
-    if _portal_engine is not None:
+
+    if _portal_engine is not None and _portal_session_factory is not None:
         return
+
     with _sql_lock:
-        if _portal_engine is not None:
+        if _portal_engine is not None and _portal_session_factory is not None:
             return
+
         if not settings.RUANG_RAPAT_PORTAL_ENABLED:
             return
+
         if not settings.RUANG_RAPAT_PORTAL_HOST.strip():
             return
-        user = _odbc_value(settings.RUANG_RAPAT_PORTAL_USERNAME)
-        password = _odbc_value(settings.RUANG_RAPAT_PORTAL_PASSWORD)
-        driver = _odbc_value(settings.RUANG_RAPAT_PORTAL_DRIVER)
-        connection_string = (
-            f"DRIVER={driver};"
-            f"SERVER={settings.RUANG_RAPAT_PORTAL_HOST},{settings.RUANG_RAPAT_PORTAL_PORT};"
-            f"DATABASE={_odbc_value(settings.RUANG_RAPAT_PORTAL_DATABASE)};"
-            f"UID={user};"
-            f"PWD={password};"
-            "Encrypt=yes;TrustServerCertificate=yes;"
-        )
+
+        connection_string = _build_portal_connection_string()
         try:
-            _portal_engine = create_engine(
+            engine = create_engine(
                 "mssql+pyodbc://",
                 creator=lambda: pyodbc.connect(connection_string, timeout=15),
                 pool_pre_ping=True,
@@ -157,68 +204,75 @@ def _init_portal_engine() -> None:
                 fast_executemany=True,
                 future=True,
             )
+            _portal_engine = engine
             _portal_session_factory = sessionmaker(
-                bind=_portal_engine,
+                bind=engine,
                 autoflush=False,
                 autocommit=False,
                 expire_on_commit=False,
             )
-        except Exception as exc:
+        except Exception:
             logger.exception("Gagal menginisialisasi engine database portal Ruang Rapat")
             _portal_engine = None
             _portal_session_factory = None
 
 
-def get_ruang_rapat_db() -> Generator[Session, None, None]:
-    # --- Portal mode: explicit selection based on RUANG_RAPAT_DATA_SOURCE ---
-    if settings.RUANG_RAPAT_DATA_SOURCE == "production":
-        if settings.RUANG_RAPAT_PORTAL_ENABLED:
-            # Use dedicated Portal engine for production mode
-            if _portal_engine is None:
-                _init_portal_engine()
-            if _portal_session_factory is None:
-                raise AppError(
-                    "Portal: konfigurasi koneksi database portal belum lengkap",
-                    status_code=503,
-                    error_code="RUANG_RAPAT_DB_NOT_CONFIGURED",
-                )
-            db = _portal_session_factory()
-            try:
-                yield db
-            finally:
-                db.close()
-            return
-        else:
-            # Production mode with Portal disabled must fail explicitly
-            raise AppError(
-                "Portal: fitur database portal dinonaktifkan",
-                status_code=503,
-                error_code="RUANG_RAPAT_PORTAL_DISABLED",
-            )
+def get_portal_read_db() -> Generator[Session, None, None]:
+    """Session khusus baca (read-only) ke database portal."""
+    if not settings.RUANG_RAPAT_PORTAL_ENABLED:
+        raise AppError(
+            "Portal: fitur database portal dinonaktifkan",
+            status_code=503,
+            error_code="RUANG_RAPAT_PORTAL_DISABLED",
+        )
 
-    # --- Local mode: use the existing local SessionLocal() ---
+    if _portal_session_factory is None:
+        _init_portal_engine()
+
+    if _portal_session_factory is None:
+        raise AppError(
+            "Portal: konfigurasi koneksi database portal belum lengkap",
+            status_code=503,
+            error_code="RUANG_RAPAT_DB_NOT_CONFIGURED",
+        )
+
+    db = _portal_session_factory()
+    try:
+        yield db
+    finally:
+        db.close()
+
+
+def get_local_ruang_rapat_db() -> Generator[Session, None, None]:
+    """Session database lokal tempat menyimpan dan mengolah data hasil tarik."""
+    db = SessionLocal()
+    try:
+        yield db
+    finally:
+        db.close()
+
+
+def get_ruang_rapat_db() -> Generator[Session, None, None]:
+    # Mode lokal: pakai database lokal (aman dikerjakan tanpa akses ke server portal)
     if settings.RUANG_RAPAT_DATA_SOURCE == "local":
-        db = SessionLocal()
-        try:
-            yield db
-        finally:
-            db.close()
+        yield from get_local_ruang_rapat_db()
         return
 
-    # --- Default/other mode: fall back to uses_remote_ruang_rapat() ---
+    # Mode production: baca data dari portal
+    if settings.RUANG_RAPAT_DATA_SOURCE == "production":
+        yield from get_portal_read_db()
+        return
+
+    # Mode default/lainnya: fallback ke lokal jika remote tidak aktif
     if not uses_remote_ruang_rapat():
-        # Fall back to the local AgroPresence database (visitor_attendance)
-        db = SessionLocal()
-        try:
-            yield db
-        finally:
-            db.close()
+        yield from get_local_ruang_rapat_db()
         return
 
     ensure_ruang_rapat_schema()
     if _session_factory is None:
         get_ruang_rapat_engine()
     assert _session_factory is not None
+
     db = _session_factory()
     try:
         yield db
